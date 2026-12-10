@@ -3,12 +3,12 @@ using ManageGames.Tests.Infrastructure;
 
 namespace ManageGames.Tests;
 
-public class LowLoginLimitFactory : ManageGamesFactory
+public sealed class LowLoginLimitFactory : ManageGamesFactory
 {
     protected override int LoginPermitLimit => 3;
 }
 
-public class LoginRateLimitTests(LowLoginLimitFactory factory) : IClassFixture<LowLoginLimitFactory>
+public sealed class LoginRateLimitTests(LowLoginLimitFactory factory) : IClassFixture<LowLoginLimitFactory>
 {
     [Fact]
     public async Task Login_IsThrottled_AfterTooManyAttempts()
@@ -25,12 +25,12 @@ public class LoginRateLimitTests(LowLoginLimitFactory factory) : IClassFixture<L
     }
 }
 
-public class LowPasswordChangeLimitFactory : ManageGamesFactory
+public sealed class LowPasswordChangeLimitFactory : ManageGamesFactory
 {
     protected override int PasswordChangePermitLimit => 3;
 }
 
-public class PasswordChangeRateLimitTests(LowPasswordChangeLimitFactory factory) : IClassFixture<LowPasswordChangeLimitFactory>
+public sealed class PasswordChangeRateLimitTests(LowPasswordChangeLimitFactory factory) : IClassFixture<LowPasswordChangeLimitFactory>
 {
     [Fact]
     public async Task ChangePassword_IsThrottledPerUser_AfterTooManyAttempts()

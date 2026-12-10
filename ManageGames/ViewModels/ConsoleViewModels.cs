@@ -6,14 +6,14 @@ using Microsoft.AspNetCore.Mvc.Rendering;
 
 namespace ManageGames.ViewModels;
 
-public class ConsoleListViewModel
+public sealed class ConsoleListViewModel
 {
     public IReadOnlyList<GameConsole> Consoles { get; set; } = [];
     public string? Search { get; set; }
 }
 
 /// <summary>Add and edit form of a console; <see cref="Id"/> is null while adding.</summary>
-public class ConsoleFormViewModel
+public sealed class ConsoleFormViewModel
 {
     public int? Id { get; set; }
 

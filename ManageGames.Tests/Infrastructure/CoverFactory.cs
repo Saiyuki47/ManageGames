@@ -1,3 +1,4 @@
+using System.Net;
 using ManageGames.Services.Covers;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
@@ -10,7 +11,7 @@ namespace ManageGames.Tests.Infrastructure;
 /// The app with a fake cover source (<see cref="Provider"/>) as its only one, and a fake image server that
 /// serves a PNG for every address of that source.
 /// </summary>
-public class CoverFactory : ManageGamesFactory
+public sealed class CoverFactory : ManageGamesFactory
 {
     public FakeCoverProvider Provider { get; } = new();
 
@@ -20,7 +21,7 @@ public class CoverFactory : ManageGamesFactory
     {
         Web = new FakeWeb(request => request.RequestUri!.Host == Provider.ImageHost
             ? FakeWeb.File(TestImages.Png, "image/png")
-            : FakeWeb.Status(System.Net.HttpStatusCode.NotFound));
+            : FakeWeb.Status(HttpStatusCode.NotFound));
     }
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)

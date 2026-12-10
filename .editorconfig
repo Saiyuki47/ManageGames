@@ -61,7 +61,10 @@ dotnet_naming_symbols.private_static_readonly.applicable_accessibilities = priva
 dotnet_naming_symbols.private_static_readonly.required_modifiers = static, readonly
 dotnet_naming_style.pascal_case.capitalization = pascal_case
 
-# Third-party analyzers (Directory.Build.props). Rules switched off here don't fit this project:
+# Third-party analyzers (Directory.Build.props). Classes are sealed unless something derives from them.
+dotnet_diagnostic.MA0053.severity = warning
+MA0053.public_class_should_be_sealed = true
+# Rules switched off because they don't fit this project:
 # ASP.NET Core has no synchronization context, so ConfigureAwait(false) would only add noise.
 dotnet_diagnostic.MA0004.severity = none
 # The view models of one area and small result types live next to their counterparts on purpose.

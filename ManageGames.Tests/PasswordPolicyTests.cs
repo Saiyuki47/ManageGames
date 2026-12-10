@@ -2,7 +2,7 @@ using ManageGames.Auth;
 
 namespace ManageGames.Tests;
 
-public class PasswordPolicyTests
+public sealed class PasswordPolicyTests
 {
     [Theory]
     [InlineData("123456789012345")]          // digit sequence

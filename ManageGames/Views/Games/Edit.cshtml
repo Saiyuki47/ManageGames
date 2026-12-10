@@ -28,12 +28,12 @@
         </div>
 
         <div class="form-row">
-            <label asp-for="OnWishList"></label>
-            <input asp-for="OnWishList" />
+            <label asp-for="IsOnWishlist"></label>
+            <input asp-for="IsOnWishlist" />
         </div>
 
         <div class="form-actions">
-            <a class="button-link" asp-action="@(Model.OnWishList ? "Wishlist" : "Index")">Cancel</a>
+            <a class="button-link" asp-action="@(Model.IsOnWishlist ? "Wishlist" : "Index")">Cancel</a>
             <button type="reset">Reset</button>
             <button type="submit">@(isNew ? "Add" : "Save")</button>
         </div>
@@ -63,7 +63,7 @@
 
                 <form asp-controller="Covers" asp-action="Upload" asp-route-id="@Model.Id" method="post" enctype="multipart/form-data" class="cover-upload">
                     <label for="cover-file" class="visually-hidden">Image file</label>
-                    <input type="file" id="cover-file" name="file" accept="@ManageGames.Services.Covers.CoverImage.AcceptedTypes" required />
+                    <input type="file" id="cover-file" name="file" accept="@CoverImage.AcceptedTypes" required />
                     <button type="submit">Upload</button>
                 </form>
 
@@ -74,7 +74,7 @@
                     </form>
                 }
             </div>
-            <p class="form-hint">JPEG, PNG, WebP or GIF, at most 5 MB.</p>
+            <p class="form-hint">JPEG, PNG, WebP or GIF, at most @CoverImage.MaxMegabytes MB.</p>
         </fieldset>
     </section>
 }

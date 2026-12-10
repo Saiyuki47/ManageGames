@@ -9,7 +9,7 @@ namespace ManageGames.Controllers;
 
 /// <summary>Companies are shared by all users, so only admins may manage them.</summary>
 [Authorize(Roles = Roles.Admin)]
-public class CompaniesController(CompanyService companies) : Controller
+public sealed class CompaniesController(CompanyService companies) : Controller
 {
     public async Task<IActionResult> Index(string? search, CancellationToken cancellationToken)
     {

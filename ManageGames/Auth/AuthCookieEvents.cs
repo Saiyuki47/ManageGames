@@ -11,7 +11,7 @@ namespace ManageGames.Auth;
 /// every request checks it, and signing out ends it. So logging out revokes exactly this browser's
 /// cookie, including any copy of it, while the user's other devices stay signed in.
 /// </summary>
-public class AuthCookieEvents(SessionService sessions) : CookieAuthenticationEvents
+public sealed class AuthCookieEvents(SessionService sessions) : CookieAuthenticationEvents
 {
     public override async Task SigningIn(CookieSigningInContext context)
     {

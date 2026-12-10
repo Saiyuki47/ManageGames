@@ -3,7 +3,7 @@
     ViewData["Title"] = "Choose a cover";
 }
 
-<h2>Choose a cover for @Model.GameName</h2>
+<h1 class="h2">Choose a cover for @Model.GameName</h1>
 <p class="form-hint">@(Model.ConsoleName == null ? "No console set." : $"Console: {Model.ConsoleName}. Covers for it are listed first.")</p>
 
 <div class="list-toolbar">
@@ -18,8 +18,8 @@
 @if (!Model.HasProviders)
 {
     <p class="flash flash-error" role="alert">
-        No cover source is set up yet, so covers can only be uploaded. The administrator can add the API keys of
-        IGDB or SteamGridDB (see the README).
+        No cover source is set up yet, so covers can only be uploaded. The administrator can add the credentials of
+        ScreenScraper, IGDB or SteamGridDB (see the README).
     </p>
 }
 else
@@ -42,7 +42,7 @@ else
                 var candidate = result.Candidate;
                 var details = string.Join(" · ", new[]
                 {
-                    candidate.Year?.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    candidate.Year?.ToString(CultureInfo.InvariantCulture),
                     candidate.Platforms.Count == 0 ? null : string.Join(", ", candidate.Platforms),
                 }.Where(d => d != null));
                 var source = candidate.Region == null ? candidate.Provider : $"{candidate.Provider} · {candidate.Region.ToUpperInvariant()}";

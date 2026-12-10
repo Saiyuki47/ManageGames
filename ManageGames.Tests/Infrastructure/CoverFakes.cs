@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Net;
+using System.Net.Http.Headers;
 using System.Text;
 using ManageGames.Services.Covers;
 using Microsoft.Extensions.Options;
@@ -131,7 +132,7 @@ public sealed class FakeWeb(Func<HttpRequestMessage, HttpResponseMessage> respon
     public static HttpResponseMessage File(byte[] data, string contentType = "application/octet-stream")
     {
         var content = new ByteArrayContent(data);
-        content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(contentType);
+        content.Headers.ContentType = new MediaTypeHeaderValue(contentType);
         return new HttpResponseMessage(HttpStatusCode.OK) { Content = content };
     }
 

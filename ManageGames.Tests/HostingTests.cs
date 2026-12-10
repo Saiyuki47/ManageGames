@@ -8,7 +8,7 @@ using Npgsql;
 
 namespace ManageGames.Tests;
 
-public class HostingTests(ManageGamesFactory factory) : IClassFixture<ManageGamesFactory>
+public sealed class HostingTests(ManageGamesFactory factory) : IClassFixture<ManageGamesFactory>
 {
     [Fact]
     public void Tests_UseTheirOwnDatabase_NotTheLocalDevelopmentOne()
@@ -27,6 +27,15 @@ public class HostingTests(ManageGamesFactory factory) : IClassFixture<ManageGame
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal("Healthy", await response.Content.ReadAsStringAsync());
     }
+
+    [Fact]
+    public async Task ErrorPage_ShowsTheRequestId()
+    {
+        var page = await factory.CreateBrowser().GetPageAsync("/Home/Error");
+
+        Assert.Contains("<h1>Something went wrong</h1>", page, StringComparison.Ordinal);
+        Assert.Matches("Request ID: <code>[^<]+</code>", page);
+    }
 }
 
 /// <summary>Uses the app's own key storage instead of the tests' in-memory keys.</summary>
@@ -35,7 +44,7 @@ public class DatabaseKeysFactory : ManageGamesFactory
     protected override bool UseEphemeralKeys => false;
 }
 
-public class DataProtectionTests(DatabaseKeysFactory factory) : IClassFixture<DatabaseKeysFactory>
+public sealed class DataProtectionTests(DatabaseKeysFactory factory) : IClassFixture<DatabaseKeysFactory>
 {
     [Fact]
     public async Task CookieKeys_AreStoredInTheDatabase_SoAllInstancesShareThem()
@@ -75,7 +84,7 @@ public sealed class CertificateKeysFactory : DatabaseKeysFactory
     }
 }
 
-public class CertificateProtectedKeysTests(CertificateKeysFactory factory) : IClassFixture<CertificateKeysFactory>
+public sealed class CertificateProtectedKeysTests(CertificateKeysFactory factory) : IClassFixture<CertificateKeysFactory>
 {
     [Fact]
     public async Task CookieKeys_AreEncryptedWithTheConfiguredCertificate()

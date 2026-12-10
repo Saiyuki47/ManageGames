@@ -31,7 +31,7 @@ public sealed class ScreenScraperCoverProvider(IHttpClientFactory httpClientFact
 
     public bool IsConfigured => !string.IsNullOrWhiteSpace(Settings.DevId) && !string.IsNullOrWhiteSpace(Settings.DevPassword);
 
-    // Without a membership, ScreenScraper allows one request at a time.
+    /// <summary>Without a membership, ScreenScraper allows one request at a time.</summary>
     public int MaxParallelDownloads => 1;
 
     private ScreenScraperOptions Settings => options.CurrentValue.ScreenScraper;
@@ -39,21 +39,21 @@ public sealed class ScreenScraperCoverProvider(IHttpClientFactory httpClientFact
     /// <summary>Only the image download of the API, as built by this class.</summary>
     public bool IsOwnImage(Uri url)
     {
-        return url.IsAbsoluteUri && url.Scheme == Uri.UriSchemeHttps && url.IsDefaultPort
+        return url.IsHttpsOnDefaultPort()
             && string.Equals(url.Host, ApiHost, StringComparison.OrdinalIgnoreCase)
             && string.Equals(url.AbsolutePath, MediaPath, StringComparison.Ordinal);
     }
 
     public Uri GetDownloadUrl(Uri imageUrl)
     {
-        return new Uri($"{imageUrl.AbsoluteUri}&{CredentialsQuery()}");
+        return new Uri($"{imageUrl.AbsoluteUri}&{BuildCredentialsQuery()}");
     }
 
     public async Task<IReadOnlyList<CoverCandidate>> SearchAsync(string title, CancellationToken cancellationToken)
     {
         var systems = await GetSystemNamesAsync(cancellationToken);
         using var client = httpClientFactory.CreateClient(CoverHttpClients.Api);
-        using var search = await GetJsonAsync(client, $"jeuRecherche.php?{CredentialsQuery()}&output=json&recherche={Uri.EscapeDataString(title)}", cancellationToken);
+        using var search = await GetJsonAsync(client, $"jeuRecherche.php?{BuildCredentialsQuery()}&output=json&recherche={Uri.EscapeDataString(title)}", cancellationToken);
 
         var preferredRegions = CoverRegions.Parse(options.CurrentValue.Regions);
         var candidates = new List<CoverCandidate>();
@@ -64,7 +64,7 @@ public sealed class ScreenScraperCoverProvider(IHttpClientFactory httpClientFact
         }
 
         // Without a match, ScreenScraper answers with one empty game.
-        foreach (var game in games.EnumerateArray().Where(g => Text(g, "id") != null).Take(MaxGames))
+        foreach (var game in games.EnumerateArray().Where(g => GetText(g, "id") != null).Take(MaxGames))
         {
             candidates.AddRange(ToCandidates(game, systems, preferredRegions));
         }
@@ -78,11 +78,11 @@ public sealed class ScreenScraperCoverProvider(IHttpClientFactory httpClientFact
 
     private IEnumerable<CoverCandidate> ToCandidates(JsonElement game, IReadOnlyDictionary<string, IReadOnlyList<string>> systems, IReadOnlyList<string> preferredRegions)
     {
-        var gameId = Text(game, "id")!;
-        var system = game.TryGetProperty("systeme", out var s) ? s : default;
-        var systemId = system.ValueKind == JsonValueKind.Object ? Text(system, "id") : null;
-        var systemName = system.ValueKind == JsonValueKind.Object ? Text(system, "text") : null;
-        var names = Entries(game, "noms");
+        var gameId = GetText(game, "id")!;
+        var system = game.TryGetProperty("systeme", out var systemElement) ? systemElement : default;
+        var systemId = system.ValueKind == JsonValueKind.Object ? GetText(system, "id") : null;
+        var systemName = system.ValueKind == JsonValueKind.Object ? GetText(system, "text") : null;
+        var names = GetRegionalEntries(game, "noms");
         var title = preferredRegions.Concat(FallbackTitleRegions)
             .Select(region => names.FirstOrDefault(n => n.Region == region).Text)
             .FirstOrDefault(t => !string.IsNullOrWhiteSpace(t))
@@ -92,14 +92,14 @@ public sealed class ScreenScraperCoverProvider(IHttpClientFactory httpClientFact
             yield break;
         }
 
-        var boxRegions = Entries(game, "medias", "type", "box-2D")
+        var boxRegions = GetRegionalEntries(game, "medias", "type", "box-2D")
             .Select(m => m.Region)
             .Where(r => r.Length > 0 && r.All(char.IsAsciiLetterLower))
             .Distinct(StringComparer.Ordinal)
             // The preferred regions first, then the others in ScreenScraper's order.
             .OrderBy(r => CoverRegions.Rank(preferredRegions, r))
             .Take(MaxRegionsPerGame);
-        var years = Entries(game, "dates")
+        var years = GetRegionalEntries(game, "dates")
             .Select(d => d.Text.Length >= 4 && int.TryParse(d.Text.AsSpan(0, 4), NumberStyles.None, CultureInfo.InvariantCulture, out var year) ? year : (int?)null)
             .OfType<int>()
             .ToList();
@@ -114,8 +114,8 @@ public sealed class ScreenScraperCoverProvider(IHttpClientFactory httpClientFact
                 systemName == null ? [] : [systemName],
                 systems.GetValueOrDefault(systemId, []),
                 years.Count == 0 ? null : years.Min(),
-                MediaUrl(systemId, gameId, media, 640, 900),
-                MediaUrl(systemId, gameId, media, 264, 374))
+                BuildMediaUrl(systemId, gameId, media, maxWidth: 640, maxHeight: 900),
+                BuildMediaUrl(systemId, gameId, media, maxWidth: 264, maxHeight: 374))
             {
                 Region = region,
             };
@@ -124,7 +124,7 @@ public sealed class ScreenScraperCoverProvider(IHttpClientFactory httpClientFact
 
     // The image download without credentials; ScreenScraper scales the box down to the given size. The ids are
     // checked to be numbers and the region to be lower-case letters, so nothing else ends up in the address.
-    private static Uri MediaUrl(string systemId, string gameId, string media, int maxWidth, int maxHeight)
+    private static Uri BuildMediaUrl(string systemId, string gameId, string media, int maxWidth, int maxHeight)
     {
         return new Uri(string.Create(CultureInfo.InvariantCulture,
             $"https://{ApiHost}{MediaPath}?systemeid={systemId}&jeuid={gameId}&media={media}&maxwidth={maxWidth}&maxheight={maxHeight}&outputformat=jpg"));
@@ -147,7 +147,7 @@ public sealed class ScreenScraperCoverProvider(IHttpClientFactory httpClientFact
             if (_systemNames == null)
             {
                 using var client = httpClientFactory.CreateClient(CoverHttpClients.Api);
-                using var list = await GetJsonAsync(client, $"systemesListe.php?{CredentialsQuery()}&output=json", cancellationToken);
+                using var list = await GetJsonAsync(client, $"systemesListe.php?{BuildCredentialsQuery()}&output=json", cancellationToken);
                 _systemNames = ParseSystemNames(list.RootElement);
             }
             return _systemNames;
@@ -175,7 +175,7 @@ public sealed class ScreenScraperCoverProvider(IHttpClientFactory httpClientFact
 
         foreach (var system in systems.EnumerateArray())
         {
-            if (Text(system, "id") is { } id && system.TryGetProperty("noms", out var noms) && noms.ValueKind == JsonValueKind.Object)
+            if (GetText(system, "id") is { } id && system.TryGetProperty("noms", out var noms) && noms.ValueKind == JsonValueKind.Object)
             {
                 names[id] = noms.EnumerateObject()
                     .Where(n => n.Value.ValueKind == JsonValueKind.String)
@@ -202,7 +202,7 @@ public sealed class ScreenScraperCoverProvider(IHttpClientFactory httpClientFact
         return JsonDocument.Parse(body);
     }
 
-    private string CredentialsQuery()
+    private string BuildCredentialsQuery()
     {
         var settings = Settings;
         var query = $"devid={Uri.EscapeDataString(settings.DevId ?? string.Empty)}" +
@@ -216,7 +216,7 @@ public sealed class ScreenScraperCoverProvider(IHttpClientFactory httpClientFact
     }
 
     // ScreenScraper's region-tagged lists: [{ "region": "de", "text": "..." }] or, for "medias", with a "type".
-    private static List<(string Region, string Text)> Entries(JsonElement game, string property, string? type = null, string? typeValue = null)
+    private static List<(string Region, string Text)> GetRegionalEntries(JsonElement game, string property, string? type = null, string? typeValue = null)
     {
         if (!game.TryGetProperty(property, out var list) || list.ValueKind != JsonValueKind.Array)
         {
@@ -224,13 +224,14 @@ public sealed class ScreenScraperCoverProvider(IHttpClientFactory httpClientFact
         }
 
         return list.EnumerateArray()
-            .Where(e => e.ValueKind == JsonValueKind.Object && (type == null || string.Equals(Text(e, type), typeValue, StringComparison.Ordinal)))
-            .Select(e => ((Text(e, "region") ?? string.Empty).ToLowerInvariant(), Text(e, "text") ?? string.Empty))
+            .Where(entry => entry.ValueKind == JsonValueKind.Object
+                && (type == null || string.Equals(GetText(entry, type), typeValue, StringComparison.Ordinal)))
+            .Select(entry => ((GetText(entry, "region") ?? string.Empty).ToLowerInvariant(), GetText(entry, "text") ?? string.Empty))
             .ToList();
     }
 
     // ScreenScraper writes numbers as strings; accept both.
-    private static string? Text(JsonElement element, string property)
+    private static string? GetText(JsonElement element, string property)
     {
         if (!element.TryGetProperty(property, out var value))
         {

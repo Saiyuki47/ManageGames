@@ -2,7 +2,7 @@ using ManageGames.Services.Covers;
 
 namespace ManageGames.Tests;
 
-public class TitleMatcherTests
+public sealed class TitleMatcherTests
 {
     [Theory]
     [InlineData("Super Mario Odyssey", "Super Mario Odyssey")]
@@ -91,11 +91,11 @@ public class TitleMatcherTests
     }
 
     [Fact]
-    public void Tokens_DropAccentsPunctuationAndCase()
+    public void Tokenize_DropsAccentsPunctuationAndCase()
     {
-        Assert.Equal(["pokemon", "lets", "go", "strasse"], TitleMatcher.Tokens("Pokémon: Let's Go – Straße!"));
-        Assert.Equal(["pikmin", "2", "ns", "2", "edition", "3", "ds"], TitleMatcher.Tokens("Pikmin² NS2 Edition 3DS"));
-        Assert.Equal(["wii", "fit", "plus", "mario", "and", "luigi"], TitleMatcher.Tokens("Wii Fit+ Mario & Luigi"));
+        Assert.Equal(["pokemon", "lets", "go", "strasse"], TitleMatcher.Tokenize("Pokémon: Let's Go – Straße!"));
+        Assert.Equal(["pikmin", "2", "ns", "2", "edition", "3", "ds"], TitleMatcher.Tokenize("Pikmin² NS2 Edition 3DS"));
+        Assert.Equal(["wii", "fit", "plus", "mario", "and", "luigi"], TitleMatcher.Tokenize("Wii Fit+ Mario & Luigi"));
     }
 
     private static CoverCandidate Candidate(string title, string[]? alternativeTitles = null, string[]? platforms = null, string[]? aliases = null)

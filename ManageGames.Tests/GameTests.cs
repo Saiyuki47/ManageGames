@@ -4,7 +4,7 @@ using ManageGames.ViewModels;
 
 namespace ManageGames.Tests;
 
-public class GameTests(ManageGamesFactory factory) : IClassFixture<ManageGamesFactory>
+public sealed class GameTests(ManageGamesFactory factory) : IClassFixture<ManageGamesFactory>
 {
     [Fact]
     public async Task User_CanAddEditAndDeleteTheirOwnGame()
@@ -21,7 +21,7 @@ public class GameTests(ManageGamesFactory factory) : IClassFixture<ManageGamesFa
         {
             ["Name"] = renamed,
             ["Copies"] = "3",
-            ["OnWishList"] = "false",
+            ["IsOnWishlist"] = "false",
         });
         Browser.AssertRedirect(edit, "/Games");
         var edited = factory.Query(db => db.Games.Single(g => g.Id == gameId));
@@ -62,7 +62,7 @@ public class GameTests(ManageGamesFactory factory) : IClassFixture<ManageGamesFa
         var browser = await factory.SignInAsync(await factory.CreateUserAsync());
         var name = ManageGamesFactory.Unique("Wished");
 
-        Browser.AssertRedirect(await browser.AddGameAsync(name, onWishList: true), "/Games/Wishlist");
+        Browser.AssertRedirect(await browser.AddGameAsync(name, isOnWishlist: true), "/Games/Wishlist");
 
         Assert.Contains(name, await browser.GetPageAsync("/Games/Wishlist"));
         Assert.DoesNotContain(name, await browser.GetPageAsync("/Games"));

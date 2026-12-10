@@ -1,11 +1,12 @@
 using System.Net;
+using System.Text.Json;
 using ManageGames.Services.Covers;
 using ManageGames.Tests.Infrastructure;
 using Microsoft.Extensions.Time.Testing;
 
 namespace ManageGames.Tests;
 
-public class IgdbCoverProviderTests
+public sealed class IgdbCoverProviderTests
 {
     private const string TokenJson = """{"access_token":"token-1","expires_in":5000,"token_type":"bearer"}""";
 
@@ -162,11 +163,10 @@ public class IgdbCoverProviderTests
     public void Downloads_UseTheImageAddressAsIs_SeveralAtOnce()
     {
         using var provider = CreateProvider(new FakeWeb(_ => FakeWeb.Status(HttpStatusCode.NotFound)));
-        ICoverProvider source = provider;
         var image = new Uri("https://images.igdb.com/igdb/image/upload/t_cover_big/abc.jpg");
 
-        Assert.Same(image, source.GetDownloadUrl(image));
-        Assert.Equal(8, source.MaxParallelDownloads);
+        Assert.Same(image, ((ICoverProvider)provider).GetDownloadUrl(image));
+        Assert.Equal(8, ((ICoverProvider)provider).MaxParallelDownloads);
     }
 
     [Fact]
@@ -189,7 +189,7 @@ public class IgdbCoverProviderTests
     }
 }
 
-public class SteamGridDbCoverProviderTests
+public sealed class SteamGridDbCoverProviderTests
 {
     [Fact]
     public async Task SearchAsync_LooksUpTheGamesAndTheirGrids()
@@ -269,7 +269,7 @@ public class SteamGridDbCoverProviderTests
     }
 }
 
-public class ScreenScraperCoverProviderTests
+public sealed class ScreenScraperCoverProviderTests
 {
     private const string SystemsJson = """
         {"header": {"success": "true"}, "response": {"systemes": [
@@ -376,7 +376,7 @@ public class ScreenScraperCoverProviderTests
     {
         var systemsDown = true;
         var web = new FakeWeb(request => systemsDown && request.RequestUri!.AbsolutePath.EndsWith("systemesListe.php", StringComparison.Ordinal)
-            ? FakeWeb.Status(System.Net.HttpStatusCode.InternalServerError)
+            ? FakeWeb.Status(HttpStatusCode.InternalServerError)
             : Answer(request));
         using var provider = CreateProvider(web);
 
@@ -404,14 +404,14 @@ public class ScreenScraperCoverProviderTests
     public async Task SearchAsync_Fails_OnErrorsAndPlainTextAnswers()
     {
         // ScreenScraper reports wrong credentials or a used-up quota as plain text.
-        using var forbidden = CreateProvider(new FakeWeb(_ => FakeWeb.Status(System.Net.HttpStatusCode.Forbidden)));
+        using var forbidden = CreateProvider(new FakeWeb(_ => FakeWeb.Status(HttpStatusCode.Forbidden)));
         using var text = CreateProvider(new FakeWeb(_ => FakeWeb.File("Erreur de login : Vérifier vos identifiants développeur !  "u8.ToArray(), "text/html")));
         using var broken = CreateProvider(new FakeWeb(_ => FakeWeb.Json("{ \"response\": ")));
 
         await Assert.ThrowsAsync<HttpRequestException>(() => forbidden.SearchAsync("Zelda", TestContext.Current.CancellationToken));
         var refused = await Assert.ThrowsAsync<HttpRequestException>(() => text.SearchAsync("Zelda", TestContext.Current.CancellationToken));
         Assert.Equal("ScreenScraper refused the request: Erreur de login : Vérifier vos identifiants développeur !", refused.Message);
-        await Assert.ThrowsAnyAsync<System.Text.Json.JsonException>(() => broken.SearchAsync("Zelda", TestContext.Current.CancellationToken));
+        await Assert.ThrowsAnyAsync<JsonException>(() => broken.SearchAsync("Zelda", TestContext.Current.CancellationToken));
     }
 
     [Theory]

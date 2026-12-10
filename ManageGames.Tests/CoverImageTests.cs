@@ -4,7 +4,7 @@ using ManageGames.Tests.Infrastructure;
 
 namespace ManageGames.Tests;
 
-public class CoverImageTests
+public sealed class CoverImageTests
 {
     [Fact]
     public void FromBytes_RecognizesTheSupportedFormats()

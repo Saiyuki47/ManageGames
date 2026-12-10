@@ -11,22 +11,22 @@ namespace ManageGames.Controllers;
 
 /// <summary>The signed-in user's own game collection and wishlist. The covers are handled by <see cref="CoversController"/>.</summary>
 [Authorize]
-public class GamesController(GameService games, ConsoleService consoles, CoverService covers) : Controller
+public sealed class GamesController(GameService games, ConsoleService consoles, CoverService covers) : Controller
 {
     public Task<ViewResult> Index(string? search, CancellationToken cancellationToken)
     {
-        return ListAsync(onWishList: false, search, cancellationToken);
+        return ListAsync(isOnWishlist: false, search, cancellationToken);
     }
 
     public Task<ViewResult> Wishlist(string? search, CancellationToken cancellationToken)
     {
-        return ListAsync(onWishList: true, search, cancellationToken);
+        return ListAsync(isOnWishlist: true, search, cancellationToken);
     }
 
     [HttpGet]
     public Task<ViewResult> Create(bool wishlist = false, CancellationToken cancellationToken = default)
     {
-        return EditViewAsync(new GameFormViewModel { OnWishList = wishlist }, cancellationToken);
+        return EditViewAsync(new GameFormViewModel { IsOnWishlist = wishlist }, cancellationToken);
     }
 
     [HttpPost]
@@ -38,10 +38,10 @@ public class GamesController(GameService games, ConsoleService consoles, CoverSe
         }
 
         var userId = User.GetUserId();
-        var gameId = await games.AddGameAsync(userId, form.Name, form.Copies, form.ConsoleId, form.OnWishList, cancellationToken);
+        var gameId = await games.AddGameAsync(userId, form.Name, form.Copies, form.ConsoleId, form.IsOnWishlist, cancellationToken);
         // Waits for the cover (within a time limit), so the list shows it right away.
         await covers.FindMissingCoverAsync(gameId, userId, cancellationToken);
-        return RedirectToList(form.OnWishList);
+        return RedirectToList(form.IsOnWishlist);
     }
 
     [HttpGet]
@@ -59,7 +59,7 @@ public class GamesController(GameService games, ConsoleService consoles, CoverSe
             Name = game.Name,
             ConsoleId = game.ConsoleId,
             Copies = game.Copies,
-            OnWishList = game.IsOnWishList,
+            IsOnWishlist = game.IsOnWishlist,
         }, cancellationToken);
     }
 
@@ -73,7 +73,7 @@ public class GamesController(GameService games, ConsoleService consoles, CoverSe
 
         var userId = User.GetUserId();
         var before = await games.GetGameAsync(id, userId, cancellationToken);
-        if (before == null || !await games.UpdateGameAsync(id, userId, form.Name, form.Copies, form.ConsoleId, form.OnWishList, cancellationToken))
+        if (before == null || !await games.UpdateGameAsync(id, userId, form.Name, form.Copies, form.ConsoleId, form.IsOnWishlist, cancellationToken))
         {
             return NotFound();
         }
@@ -83,7 +83,7 @@ public class GamesController(GameService games, ConsoleService consoles, CoverSe
         {
             await covers.FindMissingCoverAsync(id, userId, cancellationToken);
         }
-        return RedirectToList(form.OnWishList);
+        return RedirectToList(form.IsOnWishlist);
     }
 
     [HttpPost]
@@ -94,17 +94,17 @@ public class GamesController(GameService games, ConsoleService consoles, CoverSe
         {
             return NotFound();
         }
-        return RedirectToList(game.IsOnWishList);
+        return RedirectToList(game.IsOnWishlist);
     }
 
-    private async Task<ViewResult> ListAsync(bool onWishList, string? search, CancellationToken cancellationToken)
+    private async Task<ViewResult> ListAsync(bool isOnWishlist, string? search, CancellationToken cancellationToken)
     {
-        var ownGames = await games.GetGamesAsync(User.GetUserId(), onWishList, cancellationToken);
+        var ownGames = await games.GetGamesAsync(User.GetUserId(), isOnWishlist, cancellationToken);
         return View("Index", new GameListViewModel
         {
             Games = SearchFilter.Filter(ownGames, search, g => g.Name),
             Search = search,
-            IsWishList = onWishList,
+            IsWishlist = isOnWishlist,
         });
     }
 
@@ -120,8 +120,8 @@ public class GamesController(GameService games, ConsoleService consoles, CoverSe
         return View("Edit", form);
     }
 
-    private RedirectToActionResult RedirectToList(bool onWishList)
+    private RedirectToActionResult RedirectToList(bool isOnWishlist)
     {
-        return RedirectToAction(onWishList ? nameof(Wishlist) : nameof(Index));
+        return RedirectToAction(isOnWishlist ? nameof(Wishlist) : nameof(Index));
     }
 }

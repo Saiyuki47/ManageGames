@@ -8,7 +8,7 @@ namespace ManageGames.Services;
 /// Companies (console makers) are shared by all users. Only admins may change them, which the
 /// controller enforces.
 /// </summary>
-public class CompanyService(AppDbContext db)
+public sealed class CompanyService(AppDbContext db)
 {
     public async Task<IReadOnlyList<Company>> GetCompaniesAsync(CancellationToken cancellationToken = default)
     {

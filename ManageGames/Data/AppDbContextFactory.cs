@@ -8,7 +8,7 @@ namespace ManageGames.Data;
 /// host. Adding migrations and checking for model changes never connects, so the connection string only
 /// has to select the provider; the real one is configured in Program.cs at runtime.
 /// </summary>
-public class AppDbContextFactory : IDesignTimeDbContextFactory<AppDbContext>
+public sealed class AppDbContextFactory : IDesignTimeDbContextFactory<AppDbContext>
 {
     public AppDbContext CreateDbContext(string[] args)
     {

@@ -3,14 +3,14 @@ using ManageGames.Models;
 
 namespace ManageGames.ViewModels;
 
-public class CompanyListViewModel
+public sealed class CompanyListViewModel
 {
     public IReadOnlyList<Company> Companies { get; set; } = [];
     public string? Search { get; set; }
 }
 
 /// <summary>Add and edit form of a company; <see cref="Id"/> is null while adding.</summary>
-public class CompanyFormViewModel
+public sealed class CompanyFormViewModel
 {
     public int? Id { get; set; }
 

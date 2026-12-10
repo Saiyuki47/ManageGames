@@ -22,7 +22,7 @@ public sealed class SteamGridDbCoverProvider(IHttpClientFactory httpClientFactor
     private const int GridsPerGame = 8;
     // Portrait formats like a box, still images only, nothing marked as NSFW, humor or epilepsy risk.
     private const string GridFilter = "dimensions=600x900,342x482,660x930&types=static&nsfw=false&humor=false&epilepsy=false";
-    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower };
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web) { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower };
 
     public string Name => ProviderName;
 
@@ -33,8 +33,7 @@ public sealed class SteamGridDbCoverProvider(IHttpClientFactory httpClientFactor
     /// <summary>The images are served by the steamgriddb.com CDN hosts (cdn2.steamgriddb.com, ...).</summary>
     public bool IsOwnImage(Uri url)
     {
-        return url.IsAbsoluteUri && url.Scheme == Uri.UriSchemeHttps && url.IsDefaultPort
-            && url.Host.EndsWith(".steamgriddb.com", StringComparison.OrdinalIgnoreCase);
+        return url.IsHttpsOnDefaultPort() && url.Host.EndsWith(".steamgriddb.com", StringComparison.OrdinalIgnoreCase);
     }
 
     public async Task<IReadOnlyList<CoverCandidate>> SearchAsync(string title, CancellationToken cancellationToken)
@@ -67,15 +66,15 @@ public sealed class SteamGridDbCoverProvider(IHttpClientFactory httpClientFactor
             return [];
         }
         response.EnsureSuccessStatusCode();
-        var body = await response.Content.ReadFromJsonAsync<SgdbResponse<T>>(Json, cancellationToken);
+        var body = await response.Content.ReadFromJsonAsync<SgdbResponse<T>>(JsonOptions, cancellationToken);
         return body?.Data ?? [];
     }
 
     private CoverCandidate? ToCandidate(SgdbGame game, SgdbGrid grid)
     {
         if (string.IsNullOrWhiteSpace(game.Title)
-            || !Uri.TryCreate(grid.Url, UriKind.Absolute, out var url) || !IsOwnImage(url)
-            || !Uri.TryCreate(grid.Thumb, UriKind.Absolute, out var thumb) || !IsOwnImage(thumb))
+            || !Uri.TryCreate(grid.Url, UriKind.Absolute, out var imageUrl) || !IsOwnImage(imageUrl)
+            || !Uri.TryCreate(grid.Thumb, UriKind.Absolute, out var previewUrl) || !IsOwnImage(previewUrl))
         {
             return null;
         }
@@ -87,8 +86,8 @@ public sealed class SteamGridDbCoverProvider(IHttpClientFactory httpClientFactor
             [],
             [],
             game.ReleaseDate is { } released ? DateTimeOffset.FromUnixTimeSeconds(released).Year : null,
-            url,
-            thumb);
+            imageUrl,
+            previewUrl);
     }
 
     private sealed record SgdbResponse<T>(bool Success, IReadOnlyList<T>? Data);

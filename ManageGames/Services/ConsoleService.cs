@@ -7,7 +7,7 @@ namespace ManageGames.Services;
 /// <summary>
 /// Consoles are shared by all users. Only admins may change them, which the controller enforces.
 /// </summary>
-public class ConsoleService(AppDbContext db)
+public sealed class ConsoleService(AppDbContext db)
 {
     public async Task<IReadOnlyList<GameConsole>> GetConsolesAsync(CancellationToken cancellationToken = default)
     {

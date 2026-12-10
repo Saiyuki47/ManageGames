@@ -2,7 +2,7 @@ using ManageGames.Helpers;
 
 namespace ManageGames.Tests;
 
-public class SearchFilterTests
+public sealed class SearchFilterTests
 {
     private static readonly string[] Titles = ["Super Mario 64", "Mario Kart", "Zelda"];
 
@@ -18,8 +18,8 @@ public class SearchFilterTests
     [Fact]
     public void Term_MatchesIgnoringCaseAndSpaces()
     {
-        Assert.Equal(new[] { "Super Mario 64", "Mario Kart" }, SearchFilter.Filter(Titles, "MARIO", t => t));
-        Assert.Equal(new[] { "Mario Kart" }, SearchFilter.Filter(Titles, "mariokart", t => t));
+        Assert.Equal(["Super Mario 64", "Mario Kart"], SearchFilter.Filter(Titles, "MARIO", t => t));
+        Assert.Equal(["Mario Kart"], SearchFilter.Filter(Titles, "mariokart", t => t));
     }
 
     [Fact]
@@ -27,6 +27,6 @@ public class SearchFilterTests
     {
         string?[] values = [null, "Metroid"];
 
-        Assert.Equal(new string?[] { "Metroid" }, SearchFilter.Filter(values, "metroid", v => v!));
+        Assert.Equal(["Metroid"], SearchFilter.Filter(values, "metroid", v => v!));
     }
 }

@@ -92,14 +92,14 @@ public static partial class Browser
         });
     }
 
-    public static Task<HttpResponseMessage> AddGameAsync(this HttpClient client, string name, int copies = 1, int? consoleId = null, bool onWishList = false)
+    public static Task<HttpResponseMessage> AddGameAsync(this HttpClient client, string name, int copies = 1, int? consoleId = null, bool isOnWishlist = false)
     {
         return client.SubmitFormAsync("/Games/Create", "/Games/Create", new Dictionary<string, string>
         {
             ["Name"] = name,
             ["Copies"] = copies.ToString(CultureInfo.InvariantCulture),
             ["ConsoleId"] = consoleId?.ToString(CultureInfo.InvariantCulture) ?? string.Empty,
-            ["OnWishList"] = onWishList ? "true" : "false",
+            ["IsOnWishlist"] = isOnWishlist ? "true" : "false",
         });
     }
 

@@ -11,7 +11,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace ManageGames.Tests.Infrastructure;
 
-public record TestUser(string Username, string Password);
+public sealed record TestUser(string Username, string Password);
 
 /// <summary>
 /// Hosts the real app in memory against its own throw-away PostgreSQL database (see
@@ -62,7 +62,9 @@ public class ManageGamesFactory : WebApplicationFactory<Program>, IAsyncLifetime
             ["Seed:AdminPassword"] = SeedAdminPassword ?? string.Empty,
             ["RateLimiting:LoginPermitLimit"] = LoginPermitLimit.ToString(CultureInfo.InvariantCulture),
             ["RateLimiting:PasswordChangePermitLimit"] = PasswordChangePermitLimit.ToString(CultureInfo.InvariantCulture),
-            // Never the developer's own cover API keys from the user secrets: the tests must not reach the internet.
+            // Never the developer's own cover credentials from the user secrets: the tests must not reach the internet.
+            ["Covers:ScreenScraper:DevId"] = string.Empty,
+            ["Covers:ScreenScraper:DevPassword"] = string.Empty,
             ["Covers:Igdb:ClientId"] = string.Empty,
             ["Covers:Igdb:ClientSecret"] = string.Empty,
             ["Covers:SteamGridDb:ApiKey"] = string.Empty,
@@ -92,7 +94,7 @@ public class ManageGamesFactory : WebApplicationFactory<Program>, IAsyncLifetime
     public async Task<TestUser> CreateUserAsync(bool isAdmin = false, bool mustChangePassword = false)
     {
         var user = new TestUser(Unique("user"), UserPassword);
-        using var scope = Services.CreateScope();
+        await using var scope = Services.CreateAsyncScope();
         var result = await scope.ServiceProvider.GetRequiredService<UserService>()
             .CreateUserAsync(user.Username, user.Password, isAdmin, mustChangePassword);
         Assert.True(result.Succeeded, string.Join(" ", result.Errors.Select(e => e.Description)));
@@ -127,7 +129,7 @@ public class ManageGamesFactory : WebApplicationFactory<Program>, IAsyncLifetime
     public async Task<T> WithServiceAsync<TService, T>(Func<TService, Task<T>> action)
         where TService : notnull
     {
-        using var scope = Services.CreateScope();
+        await using var scope = Services.CreateAsyncScope();
         return await action(scope.ServiceProvider.GetRequiredService<TService>());
     }
 
@@ -145,7 +147,7 @@ public class ManageGamesFactory : WebApplicationFactory<Program>, IAsyncLifetime
     public async Task EndSessionsAsync(string username)
     {
         var userId = UserId(username);
-        using var scope = Services.CreateScope();
+        await using var scope = Services.CreateAsyncScope();
         await scope.ServiceProvider.GetRequiredService<SessionService>().EndAllAsync(userId);
     }
 

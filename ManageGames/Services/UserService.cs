@@ -16,10 +16,10 @@ public enum DeleteUserResult
     CannotDeleteSelf,
 }
 
-public record UserListItem(Guid Id, string UserName, bool IsAdmin, bool MustChangePassword, DateTime CreatedAt);
+public sealed record UserListItem(Guid Id, string UserName, bool IsAdmin, bool MustChangePassword, DateTime CreatedAt);
 
 /// <summary>User administration, the first-start setup and password recovery, on top of ASP.NET Core Identity.</summary>
-public class UserService(
+public sealed class UserService(
     AppDbContext db,
     UserManager<AppUser> userManager,
     RoleManager<IdentityRole<Guid>> roleManager,
@@ -40,7 +40,7 @@ public class UserService(
     {
         if (!await roleManager.RoleExistsAsync(Roles.Admin))
         {
-            ThrowIfFailed(await roleManager.CreateAsync(new IdentityRole<Guid>(Roles.Admin)), "Creating the admin role failed");
+            await roleManager.CreateAsync(new IdentityRole<Guid>(Roles.Admin)).ThrowIfFailedAsync("Creating the admin role failed");
         }
         if (await db.Users.AnyAsync())
         {
@@ -50,14 +50,14 @@ public class UserService(
         var username = string.IsNullOrWhiteSpace(configuredUsername) ? DefaultAdminUsername : configuredUsername;
         if (!string.IsNullOrEmpty(configuredPassword))
         {
-            ThrowIfFailed(await CreateUserAsync(username, configuredPassword, isAdmin: true, mustChangePassword: false),
-                "Seed:AdminPassword is not accepted");
+            await CreateUserAsync(username, configuredPassword, isAdmin: true, mustChangePassword: false)
+                .ThrowIfFailedAsync("Seed:AdminPassword is not accepted");
             return;
         }
 
         var (result, oneTimePassword) = await WithOneTimePasswordAsync(
             password => CreateUserAsync(username, password, isAdmin: true, mustChangePassword: true));
-        ThrowIfFailed(result, "Creating the initial admin failed");
+        result.ThrowIfFailed("Creating the initial admin failed");
         logger.InitialAdminCreated(username, oneTimePassword);
     }
 
@@ -77,7 +77,7 @@ public class UserService(
         }
 
         var (result, oneTimePassword) = await WithOneTimePasswordAsync(password => ResetPasswordAsync(user, password));
-        ThrowIfFailed(result, "Resetting the password failed");
+        result.ThrowIfFailed("Resetting the password failed");
         logger.OneTimePasswordIssued(user.UserName!, oneTimePassword);
         return oneTimePassword;
     }
@@ -96,7 +96,7 @@ public class UserService(
             {
                 result = await userManager.CreateAsync(user, password);
             }
-            catch (DbUpdateException e) when (e.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+            catch (DbUpdateException exception) when (exception.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
             {
                 // Identity checks for duplicates first, but a concurrent request can still take the name
                 // before the insert; the unique index then rejects it.
@@ -129,9 +129,9 @@ public class UserService(
         }
 
         user.MustChangePassword = true;
-        await userManager.UpdateAsync(user);
-        await userManager.SetLockoutEndDateAsync(user, null);
-        await userManager.ResetAccessFailedCountAsync(user);
+        await userManager.UpdateAsync(user).ThrowIfFailedAsync("Saving the user failed");
+        await userManager.SetLockoutEndDateAsync(user, null).ThrowIfFailedAsync("Lifting the lockout failed");
+        await userManager.ResetAccessFailedCountAsync(user).ThrowIfFailedAsync("Resetting the failed login count failed");
         await sessions.EndAllAsync(user.Id);
         return result;
     }
@@ -151,7 +151,7 @@ public class UserService(
         }
 
         // Their games and sessions are deleted along with them (cascading foreign keys).
-        ThrowIfFailed(await userManager.DeleteAsync(user), "Deleting the user failed");
+        await userManager.DeleteAsync(user).ThrowIfFailedAsync("Deleting the user failed");
         return (DeleteUserResult.Deleted, user.UserName);
     }
 
@@ -160,16 +160,14 @@ public class UserService(
         return userManager.FindByIdAsync(userId.ToString());
     }
 
-    public async Task<IReadOnlyList<UserListItem>> GetUsersAsync()
+    public async Task<IReadOnlyList<UserListItem>> GetUsersAsync(CancellationToken cancellationToken = default)
     {
-        var adminIds = (await userManager.GetUsersInRoleAsync(Roles.Admin)).Select(u => u.Id).ToHashSet();
-        var users = await db.Users
-            .AsNoTracking()
+        var adminIds = (await userManager.GetUsersInRoleAsync(Roles.Admin)).Select(u => u.Id).ToList();
+        // Only the listed columns, never the password hashes.
+        return await db.Users
             .OrderBy(u => u.UserName)
-            .ToListAsync();
-        return users
             .Select(u => new UserListItem(u.Id, u.UserName!, adminIds.Contains(u.Id), u.MustChangePassword, u.CreatedAt))
-            .ToList();
+            .ToListAsync(cancellationToken);
     }
 
     // Generates random passwords until one passes the password rules (a random one is rarely guessable).
@@ -185,13 +183,4 @@ public class UserService(
             }
         }
     }
-
-    private static void ThrowIfFailed(IdentityResult result, string message)
-    {
-        if (!result.Succeeded)
-        {
-            throw new InvalidOperationException($"{message}: {string.Join(" ", result.Errors.Select(e => e.Description))}");
-        }
-    }
-
 }

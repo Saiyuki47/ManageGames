@@ -6,7 +6,7 @@ public interface ICoverProvider
     /// <summary>Shown to users ("Cover from IGDB") and used in the <see cref="CoverOptions.Providers"/> setting.</summary>
     string Name { get; }
 
-    /// <summary>False while the source's API keys are missing; the source is skipped then.</summary>
+    /// <summary>False while the source's credentials are missing; the source is skipped then.</summary>
     bool IsConfigured { get; }
 
     /// <summary>

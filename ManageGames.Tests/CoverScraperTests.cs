@@ -5,7 +5,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace ManageGames.Tests;
 
-public class CoverScraperTests
+public sealed class CoverScraperTests
 {
     private readonly FakeCoverProvider _first = new("First");
     private readonly FakeCoverProvider _second = new("Second");
@@ -34,7 +34,7 @@ public class CoverScraperTests
         _first.Returns("Pikmin 4", _first.Candidate("Pikmin 3 Deluxe"));
         _second.Returns("Pikmin 4", _second.Candidate("Pikmin 4", "pikmin4.png"));
 
-        var found = await CreateScraper().FindCoverAsync("Pikmin 4", null, TestContext.Current.CancellationToken);
+        var found = await CreateScraper().FindCoverAsync("Pikmin 4", null, preferredRegionOnly: false, TestContext.Current.CancellationToken);
 
         Assert.NotNull(found);
         Assert.Equal(("Second", "Pikmin 4", "image/png"), (found.Provider, found.MatchedTitle, found.Image.ContentType));
@@ -46,7 +46,7 @@ public class CoverScraperTests
     {
         _first.Returns("Kirby", _first.Candidate("Kirby"));
 
-        var found = await CreateScraper().FindCoverAsync("Kirby", null, TestContext.Current.CancellationToken);
+        var found = await CreateScraper().FindCoverAsync("Kirby", null, preferredRegionOnly: false, TestContext.Current.CancellationToken);
 
         Assert.Equal("First", found?.Provider);
         Assert.Empty(_second.Searches);
@@ -60,8 +60,8 @@ public class CoverScraperTests
             _first.Candidate("Doom", "doom-switch.png", "Nintendo Switch", "PlayStation 4"));
         _first.Returns("Tetris", _first.Candidate("Tetris", "tetris-gb.png", "Game Boy"));
 
-        var doom = await CreateScraper().FindCoverAsync("Doom", "Switch", TestContext.Current.CancellationToken);
-        var tetris = await CreateScraper().FindCoverAsync("Tetris", "Game Boy Advance", TestContext.Current.CancellationToken);
+        var doom = await CreateScraper().FindCoverAsync("Doom", "Switch", preferredRegionOnly: false, TestContext.Current.CancellationToken);
+        var tetris = await CreateScraper().FindCoverAsync("Tetris", "Game Boy Advance", preferredRegionOnly: false, TestContext.Current.CancellationToken);
 
         Assert.NotNull(doom);
         Assert.Equal($"https://{_first.ImageHost}/doom-switch.png", Assert.Single(_web.Requests).Url.ToString());
@@ -75,7 +75,7 @@ public class CoverScraperTests
         var collection = _first.Candidate("Kirby's Dream Collection", "collection.png", "Wii") with { AlternativeTitles = ["Kirby's Adventure"] };
         _first.Returns("Kirby's Adventure", collection, _first.Candidate("Kirby's Adventure", "adventure.png", "Wii"));
 
-        var found = await CreateScraper().FindCoverAsync("Kirby's Adventure", "Wii", TestContext.Current.CancellationToken);
+        var found = await CreateScraper().FindCoverAsync("Kirby's Adventure", "Wii", preferredRegionOnly: false, TestContext.Current.CancellationToken);
         var search = await CreateScraper().SearchAsync("Kirby's Adventure", "Wii", TestContext.Current.CancellationToken);
 
         Assert.Equal("Kirby's Adventure", found?.MatchedTitle);
@@ -90,8 +90,8 @@ public class CoverScraperTests
         _first.Returns("Wii Fit", plus);
         _first.Returns("Pikmin", squared);
 
-        Assert.Null(await CreateScraper().FindCoverAsync("Wii Fit", "Wii", TestContext.Current.CancellationToken));
-        Assert.Null(await CreateScraper().FindCoverAsync("Pikmin", "Nintendo GameCube", TestContext.Current.CancellationToken));
+        Assert.Null(await CreateScraper().FindCoverAsync("Wii Fit", "Wii", preferredRegionOnly: false, TestContext.Current.CancellationToken));
+        Assert.Null(await CreateScraper().FindCoverAsync("Pikmin", "Nintendo GameCube", preferredRegionOnly: false, TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -99,7 +99,7 @@ public class CoverScraperTests
     {
         _first.Returns("Celeste", _first.Candidate("Celeste", "missing.png"), _first.Candidate("Celeste", "celeste.png"));
 
-        var found = await CreateScraper().FindCoverAsync("Celeste", null, TestContext.Current.CancellationToken);
+        var found = await CreateScraper().FindCoverAsync("Celeste", null, preferredRegionOnly: false, TestContext.Current.CancellationToken);
 
         Assert.NotNull(found);
         Assert.Equal(2, _web.Requests.Count);
@@ -111,7 +111,7 @@ public class CoverScraperTests
         _first.Fails("Hades", new HttpRequestException("down"));
         _second.Returns("Hades", _second.Candidate("Hades"));
 
-        var found = await CreateScraper().FindCoverAsync("Hades", null, TestContext.Current.CancellationToken);
+        var found = await CreateScraper().FindCoverAsync("Hades", null, preferredRegionOnly: false, TestContext.Current.CancellationToken);
 
         Assert.Equal("Second", found?.Provider);
     }
@@ -121,7 +121,7 @@ public class CoverScraperTests
     {
         _first.Returns("Zelda", _first.Candidate("The Legend of Zelda: Tears of the Kingdom"));
 
-        Assert.Null(await CreateScraper().FindCoverAsync("Zelda", null, TestContext.Current.CancellationToken));
+        Assert.Null(await CreateScraper().FindCoverAsync("Zelda", null, preferredRegionOnly: false, TestContext.Current.CancellationToken));
         Assert.Empty(_web.Requests);
     }
 
@@ -222,7 +222,7 @@ public class CoverScraperTests
             _first.RegionalCandidate("Celeste", "eu", "eu.png"),
             _first.RegionalCandidate("Celeste", "de", "de.png"));
 
-        var found = await CreateScraper().FindCoverAsync("Celeste", null, TestContext.Current.CancellationToken);
+        var found = await CreateScraper().FindCoverAsync("Celeste", null, preferredRegionOnly: false, TestContext.Current.CancellationToken);
 
         Assert.Equal("de", found?.Region);
         Assert.Equal("/de.png", Assert.Single(_web.Requests).Url.AbsolutePath);
@@ -234,7 +234,7 @@ public class CoverScraperTests
         _first.Returns("Celeste", _first.Candidate("Celeste", "main.png"), _first.RegionalCandidate("Celeste", "us", "us.png"));
         _second.Returns("Celeste", _second.RegionalCandidate("Celeste", "eu", "eu.png"));
 
-        var any = await CreateScraper().FindCoverAsync("Celeste", null, TestContext.Current.CancellationToken);
+        var any = await CreateScraper().FindCoverAsync("Celeste", null, preferredRegionOnly: false, TestContext.Current.CancellationToken);
         var preferred = await CreateScraper().FindCoverAsync("Celeste", null, preferredRegionOnly: true, TestContext.Current.CancellationToken);
 
         Assert.Equal(("First", (string?)null), (any?.Provider, any?.Region));
@@ -255,14 +255,15 @@ public class CoverScraperTests
     }
 
     [Fact]
-    public void IsPreferredRegion_FollowsTheSetting()
+    public void CoverRegions_RankThePreferredRegionsFirst()
     {
-        var scraper = CreateScraper();
+        var preferred = CoverRegions.Parse(" de, EU ,de");
 
-        Assert.True(scraper.IsPreferredRegion("de"));
-        Assert.True(scraper.IsPreferredRegion("eu"));
-        Assert.False(scraper.IsPreferredRegion("us"));
-        Assert.False(scraper.IsPreferredRegion(null));
+        Assert.Equal(["de", "eu"], preferred);
+        Assert.Equal(0, CoverRegions.Rank(preferred, "de"));
+        Assert.Equal(1, CoverRegions.Rank(preferred, "eu"));
+        Assert.Equal(2, CoverRegions.Rank(preferred, "us"));
+        Assert.Equal(2, CoverRegions.Rank(preferred, null));
     }
 
     [Fact]

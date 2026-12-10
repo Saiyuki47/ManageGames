@@ -87,7 +87,7 @@
     }
 
     <div class="container @(showLogin ? "blurred" : null)" id="page-content">
-        <main role="main" class="pb-3">
+        <main class="pb-3">
             @if (TempData[TempDataKeys.Message] is string message)
             {
                 <p class="flash flash-success" role="status">@message</p>

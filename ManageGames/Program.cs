@@ -71,7 +71,8 @@ builder.Services.AddScoped<AccountService>();
 builder.Services.AddScoped<SessionService>();
 builder.Services.AddScoped<AuthCookieEvents>();
 
-// Cover images from IGDB and SteamGridDB, for the sources whose API keys are configured (see the README).
+// Cover images from ScreenScraper, IGDB and SteamGridDB, for the sources whose credentials are configured
+// (see the README).
 builder.Services.AddCoverSearch(builder.Configuration);
 
 builder.Services.AddIdentity<AppUser, IdentityRole<Guid>>(options =>
@@ -84,7 +85,7 @@ builder.Services.AddIdentity<AppUser, IdentityRole<Guid>>(options =>
         options.Password.RequireLowercase = false;
         options.Password.RequireUppercase = false;
         options.Password.RequireNonAlphanumeric = false;
-        // Usernames may contain any characters, as before; UsernameNormalizer compares them.
+        // Usernames may contain any characters; UsernameNormalizer compares them ignoring case and spaces.
         options.User.AllowedUserNameCharacters = string.Empty;
         // Per-account throttling on top of the per-IP rate limit: wrong passwords from many IPs still
         // lock the account for a while.
@@ -145,23 +146,11 @@ builder.Services.AddRateLimiter(options =>
         return new ValueTask(httpContext.Response.WriteAsync(
             "Too many attempts. Please wait a minute and try again.", cancellationToken));
     };
-    options.AddPolicy(RateLimitPolicies.Login, httpContext =>
-    {
-        var permitLimit = httpContext.RequestServices.GetRequiredService<IConfiguration>()
-            .GetValue("RateLimiting:LoginPermitLimit", 10);
-        return RateLimitPartition.GetFixedWindowLimiter(
-            httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
-            _ => new FixedWindowRateLimiterOptions { PermitLimit = permitLimit, Window = TimeSpan.FromMinutes(1) });
-    });
+    options.AddPolicy(RateLimitPolicies.Login, httpContext => FixedWindowPerMinute(
+        httpContext, "RateLimiting:LoginPermitLimit", httpContext.Connection.RemoteIpAddress?.ToString()));
     // Per user, so a hijacked session can't guess the current password to take over the account.
-    options.AddPolicy(RateLimitPolicies.PasswordChange, httpContext =>
-    {
-        var permitLimit = httpContext.RequestServices.GetRequiredService<IConfiguration>()
-            .GetValue("RateLimiting:PasswordChangePermitLimit", 10);
-        return RateLimitPartition.GetFixedWindowLimiter(
-            httpContext.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? "unknown",
-            _ => new FixedWindowRateLimiterOptions { PermitLimit = permitLimit, Window = TimeSpan.FromMinutes(1) });
-    });
+    options.AddPolicy(RateLimitPolicies.PasswordChange, httpContext => FixedWindowPerMinute(
+        httpContext, "RateLimiting:PasswordChangePermitLimit", httpContext.User.FindFirstValue(ClaimTypes.NameIdentifier)));
 });
 
 // One year, as recommended once HTTPS works reliably (only sent outside of Development and localhost).
@@ -172,16 +161,13 @@ var app = builder.Build();
 // Apply pending migrations: on the first run they create the database, the tables and the starting
 // data (consoles and their makers). EF Core locks the database meanwhile, so several instances can
 // start at once. Then create the admin role and, on an empty database, the first admin.
-using (var scope = app.Services.CreateScope())
+await using (var scope = app.Services.CreateAsyncScope())
 {
     await scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.MigrateAsync();
     var users = scope.ServiceProvider.GetRequiredService<UserService>();
     await users.EnsureInitialAdminAsync(app.Configuration["Seed:AdminUsername"], app.Configuration["Seed:AdminPassword"]);
     var covers = scope.ServiceProvider.GetRequiredService<CoverService>();
-    if (await covers.CreateMissingThumbnailsAsync() is > 0 and var thumbnails)
-    {
-        app.Logger.ThumbnailsCreated(thumbnails);
-    }
+    await covers.CreateMissingThumbnailsAsync();
 
     // `dotnet ManageGames.dll reset-password <username>`: prints a one-time password for the account and
     // exits, for when nobody can log in anymore.
@@ -196,10 +182,11 @@ using (var scope = app.Services.CreateScope())
     // automatically found covers for ones of the preferred regions (Covers:Regions) where a source has them.
     if (args is ["scrape-covers", .. var scrapeArgs])
     {
-        var refresh = scrapeArgs.Contains("--refresh", StringComparer.Ordinal);
-        var usernames = scrapeArgs.Where(a => a != "--refresh").ToList();
+        const string RefreshOption = "--refresh";
+        var refresh = scrapeArgs.Contains(RefreshOption, StringComparer.Ordinal);
+        var usernames = scrapeArgs.Where(arg => arg != RefreshOption).ToList();
         Environment.ExitCode = usernames.Count <= 1
-            && await covers.FindMissingCoversAsync(usernames.SingleOrDefault(), refresh, TimeSpan.FromMilliseconds(300)) ? 0 : 1;
+            && await covers.ScrapeCoversAsync(usernames.SingleOrDefault(), refresh, CoverService.PauseBetweenGames) ? 0 : 1;
         return;
     }
 }
@@ -225,8 +212,16 @@ app.UseRateLimiter();
 app.UseAuthorization();
 
 app.MapHealthChecks("/healthz").AllowAnonymous();
-app.MapControllerRoute(
-    name: "default",
-    pattern: "{controller=Home}/{action=Index}/{id?}");
+app.MapDefaultControllerRoute();
 
 await app.RunAsync();
+
+// A fixed window of one minute per client IP or user; the configuration can change the number of requests
+// it lets through (10 by default).
+static RateLimitPartition<string> FixedWindowPerMinute(HttpContext httpContext, string permitLimitKey, string? partitionKey)
+{
+    var permitLimit = httpContext.RequestServices.GetRequiredService<IConfiguration>().GetValue(permitLimitKey, 10);
+    return RateLimitPartition.GetFixedWindowLimiter(
+        partitionKey ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = permitLimit, Window = TimeSpan.FromMinutes(1) });
+}

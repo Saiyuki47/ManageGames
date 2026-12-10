@@ -4,8 +4,11 @@ namespace ManageGames.Models;
 /// The cover image of a game, stored in the database next to it, so backups contain it and every instance of
 /// the app serves it. Kept in its own table so the game lists never load the image data.
 /// </summary>
-public class GameCover : ITimestamped
+public sealed class GameCover : ITimestamped
 {
+    /// <summary>The <see cref="Source"/> of covers the user uploaded.</summary>
+    public const string UploadSource = "Upload";
+
     public int GameId { get; set; }
     public Game? Game { get; set; }
 
@@ -17,7 +20,7 @@ public class GameCover : ITimestamped
 
     /// <summary>
     /// A small WebP version for the game lists (see <see cref="Services.Covers.CoverThumbnail"/>). Null until it is
-    /// made; empty when the image can't be decoded, so the lists fall back to the full image.
+    /// created; empty when the image can't be decoded, so the lists fall back to the full image.
     /// </summary>
     public byte[]? Thumbnail { get; set; }
 
@@ -32,6 +35,4 @@ public class GameCover : ITimestamped
 
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
-
-    public const string UploadSource = "Upload";
 }

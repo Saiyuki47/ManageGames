@@ -44,22 +44,23 @@ public static class TitleMatcher
     /// </summary>
     public static double Similarity(string title, string other)
     {
-        var a = TitleTokens(title);
-        var b = TitleTokens(other);
-        if (a.Count == 0 || b.Count == 0 || !Numbers(a).SequenceEqual(Numbers(b), StringComparer.Ordinal))
+        var titleTokens = TokenizeTitle(title);
+        var otherTokens = TokenizeTitle(other);
+        if (titleTokens.Count == 0 || otherTokens.Count == 0
+            || !GetNumbers(titleTokens).SequenceEqual(GetNumbers(otherTokens), StringComparer.Ordinal))
         {
             return 0;
         }
 
-        var similarity = WordSimilarity(a, b);
-        if (SplitSeries(title) is var (seriesA, subtitleA) && SplitSeries(other) is var (seriesB, subtitleB)
-            && IsShortFormOf(TitleTokens(seriesA), TitleTokens(seriesB)))
+        var similarity = WordSimilarity(titleTokens, otherTokens);
+        if (SplitSeries(title) is var (series, subtitle) && SplitSeries(other) is var (otherSeries, otherSubtitle)
+            && IsSameSeries(TokenizeTitle(series), TokenizeTitle(otherSeries)))
         {
-            var subA = TitleTokens(subtitleA);
-            var subB = TitleTokens(subtitleB);
-            if (subA.Count > 0 && subB.Count > 0)
+            var subtitleTokens = TokenizeTitle(subtitle);
+            var otherSubtitleTokens = TokenizeTitle(otherSubtitle);
+            if (subtitleTokens.Count > 0 && otherSubtitleTokens.Count > 0)
             {
-                similarity = Math.Max(similarity, WordSimilarity(subA, subB));
+                similarity = Math.Max(similarity, WordSimilarity(subtitleTokens, otherSubtitleTokens));
             }
         }
         return similarity;
@@ -73,13 +74,13 @@ public static class TitleMatcher
 
     // Shared words cope with extra or missing words ("Zelda: Breath of the Wild"), the compact comparison
     // with differently split words and small typos ("Pokémon LeafGreen" vs. "Pokemon Leaf Green").
-    private static double WordSimilarity(List<string> a, List<string> b)
+    private static double WordSimilarity(List<string> tokens, List<string> otherTokens)
     {
-        var shared = a.Intersect(b, StringComparer.Ordinal).Count();
-        var wordSimilarity = (double)shared / a.Union(b, StringComparer.Ordinal).Count();
-        var compactA = string.Concat(a);
-        var compactB = string.Concat(b);
-        var compactSimilarity = 1 - (double)Levenshtein(compactA, compactB) / Math.Max(compactA.Length, compactB.Length);
+        var shared = tokens.Intersect(otherTokens, StringComparer.Ordinal).Count();
+        var wordSimilarity = (double)shared / tokens.Union(otherTokens, StringComparer.Ordinal).Count();
+        var compact = string.Concat(tokens);
+        var otherCompact = string.Concat(otherTokens);
+        var compactSimilarity = 1 - (double)LevenshteinDistance(compact, otherCompact) / Math.Max(compact.Length, otherCompact.Length);
         return Math.Max(wordSimilarity, compactSimilarity);
     }
 
@@ -95,10 +96,11 @@ public static class TitleMatcher
         return dash > 0 ? (title[..dash], title[(dash + 1)..]) : null;
     }
 
-    // "Zelda" is short for "The Legend of Zelda": all words of one appear in the other.
-    private static bool IsShortFormOf(List<string> a, List<string> b)
+    // The same series when all words of one name appear in the other: "Zelda" is short for "The Legend of Zelda".
+    private static bool IsSameSeries(List<string> seriesTokens, List<string> otherSeriesTokens)
     {
-        return a.Count > 0 && b.Count > 0 && (a.TrueForAll(b.Contains) || b.TrueForAll(a.Contains));
+        return seriesTokens.Count > 0 && otherSeriesTokens.Count > 0
+            && (seriesTokens.TrueForAll(otherSeriesTokens.Contains) || otherSeriesTokens.TrueForAll(seriesTokens.Contains));
     }
 
     /// <summary>
@@ -106,9 +108,9 @@ public static class TitleMatcher
     /// source doesn't list platforms. Maker names may be left out ("Switch" = "Nintendo Switch"), but the
     /// rest must be equal ("Game Boy" is not "Game Boy Advance").
     /// </summary>
-    public static bool? PlatformMatches(string? console, CoverCandidate candidate)
+    public static bool? PlatformMatches(string? consoleName, CoverCandidate candidate)
     {
-        if (string.IsNullOrWhiteSpace(console))
+        if (string.IsNullOrWhiteSpace(consoleName))
         {
             return null;
         }
@@ -122,25 +124,25 @@ public static class TitleMatcher
             return null;
         }
 
-        var wanted = PlatformKey(console);
-        return names.Any(n => string.Equals(PlatformKey(n), wanted, StringComparison.Ordinal));
+        var wantedKey = GetPlatformKey(consoleName);
+        return names.Any(name => string.Equals(GetPlatformKey(name), wantedKey, StringComparison.Ordinal));
     }
 
-    private static string PlatformKey(string name)
+    private static string GetPlatformKey(string platformName)
     {
-        var tokens = Tokens(name);
+        var tokens = Tokenize(platformName);
         return string.Concat(tokens.Count > 1 && Makers.Contains(tokens[0]) ? tokens.Skip(1) : tokens);
     }
 
-    private static List<string> TitleTokens(string title)
+    private static List<string> TokenizeTitle(string title)
     {
-        return Tokens(title)
+        return Tokenize(title)
             .Where(t => t != "version")
             .Select(t => RomanNumerals.GetValueOrDefault(t, t))
             .ToList();
     }
 
-    private static IEnumerable<string> Numbers(List<string> tokens)
+    private static IEnumerable<string> GetNumbers(List<string> tokens)
     {
         return tokens.Where(t => t.All(char.IsAsciiDigit)).Select(t => t.TrimStart('0')).Order(StringComparer.Ordinal);
     }
@@ -149,7 +151,7 @@ public static class TitleMatcher
     /// Lower-case words without accents and punctuation, with numbers as words of their own:
     /// "Pokémon: Let's Go" → pokemon, lets, go; "Pikmin²" → pikmin, 2; "Wii Fit +" → wii, fit, plus.
     /// </summary>
-    public static IReadOnlyList<string> Tokens(string text)
+    public static IReadOnlyList<string> Tokenize(string text)
     {
         var builder = new StringBuilder(text.Length);
         // FormKD also turns "²" into "2" and other look-alike characters into their plain form.
@@ -189,7 +191,7 @@ public static class TitleMatcher
         return builder.ToString().Split(' ', StringSplitOptions.RemoveEmptyEntries).ToList();
     }
 
-    private static int Levenshtein(string a, string b)
+    private static int LevenshteinDistance(string a, string b)
     {
         var previous = new int[b.Length + 1];
         var current = new int[b.Length + 1];

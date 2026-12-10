@@ -14,14 +14,14 @@ namespace ManageGames.Controllers;
 /// and removing it.
 /// </summary>
 [Authorize]
-public class CoversController(GameService games, CoverService covers, CoverScraper scraper) : Controller
+public sealed class CoversController(GameService games, CoverService covers, CoverScraper scraper) : Controller
 {
     // The multipart request around the file is a little larger than the file itself.
     private const int UploadRequestLimit = CoverImage.MaxBytes + (64 * 1024);
 
     /// <summary>The cover image. Its address contains the cover's version, so browsers may keep it for good.</summary>
     [HttpGet]
-    public async Task<IActionResult> Image(int id, string? v, CancellationToken cancellationToken)
+    public async Task<IActionResult> Image(int id, [FromQuery(Name = "v")] string? version, CancellationToken cancellationToken)
     {
         var cover = await covers.GetCoverAsync(id, User.GetUserId(), cancellationToken);
         if (cover == null)
@@ -29,7 +29,7 @@ public class CoversController(GameService games, CoverService covers, CoverScrap
             return NotFound();
         }
 
-        return CachedFile(cover.Data, cover.ContentType, cover.Version, v);
+        return CachedFile(cover.Data, cover.ContentType, cover.Version, version);
     }
 
     /// <summary>
@@ -37,7 +37,7 @@ public class CoversController(GameService games, CoverService covers, CoverScrap
     /// be scaled down.
     /// </summary>
     [HttpGet]
-    public async Task<IActionResult> Thumbnail(int id, string? v, CancellationToken cancellationToken)
+    public async Task<IActionResult> Thumbnail(int id, [FromQuery(Name = "v")] string? version, CancellationToken cancellationToken)
     {
         var thumbnail = await covers.GetThumbnailAsync(id, User.GetUserId(), cancellationToken);
         if (thumbnail == null)
@@ -46,9 +46,9 @@ public class CoversController(GameService games, CoverService covers, CoverScrap
         }
         if (thumbnail.Data.Length == 0)
         {
-            return await Image(id, v, cancellationToken);
+            return await Image(id, version, cancellationToken);
         }
-        return CachedFile(thumbnail.Data, CoverThumbnail.ContentType, thumbnail.Version, v);
+        return CachedFile(thumbnail.Data, CoverThumbnail.ContentType, thumbnail.Version, version);
     }
 
     /// <summary>Searches all cover sources and shows the results to pick from.</summary>
@@ -61,18 +61,18 @@ public class CoversController(GameService games, CoverService covers, CoverScrap
             return NotFound();
         }
 
-        var console = game.Console?.Name;
+        var consoleName = game.Console?.Name;
         var model = new CoverPickerViewModel
         {
             GameId = game.Id,
             GameName = game.Name,
-            ConsoleName = console,
+            ConsoleName = consoleName,
             Query = string.IsNullOrWhiteSpace(query) ? game.Name : query.Trim(),
             HasProviders = scraper.GetActiveProviders().Count > 0,
         };
         if (model.HasProviders)
         {
-            var result = await scraper.SearchAsync(model.Query, console, cancellationToken);
+            var result = await scraper.SearchAsync(model.Query, consoleName, cancellationToken);
             model.Results = result.Covers;
             model.FailedProviders = result.FailedProviders;
         }
@@ -102,11 +102,11 @@ public class CoversController(GameService games, CoverService covers, CoverScrap
     [RequestFormLimits(MultipartBodyLengthLimit = UploadRequestLimit)]
     public async Task<IActionResult> Upload(int id, IFormFile? file, CancellationToken cancellationToken)
     {
-        var image = file is { Length: > 0 and <= CoverImage.MaxBytes } ? CoverImage.FromBytes(await ReadAsync(file, cancellationToken)) : null;
+        var image = file is { Length: > 0 and <= CoverImage.MaxBytes } ? CoverImage.FromBytes(await ReadAllBytesAsync(file, cancellationToken)) : null;
         if (image == null)
         {
             // The edit page itself answers 404 for someone else's game.
-            TempData[TempDataKeys.Error] = "Please choose a JPEG, PNG, WebP or GIF image of at most 5 MB.";
+            TempData[TempDataKeys.Error] = $"Please choose a JPEG, PNG, WebP or GIF image of at most {CoverImage.MaxMegabytes} MB.";
             return RedirectToGame(id);
         }
 
@@ -166,7 +166,7 @@ public class CoversController(GameService games, CoverService covers, CoverScrap
         return RedirectToAction(nameof(GamesController.Edit), "Games", new { id });
     }
 
-    private static async Task<byte[]> ReadAsync(IFormFile file, CancellationToken cancellationToken)
+    private static async Task<byte[]> ReadAllBytesAsync(IFormFile file, CancellationToken cancellationToken)
     {
         using var buffer = new MemoryStream((int)file.Length);
         await file.CopyToAsync(buffer, cancellationToken);

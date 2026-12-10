@@ -9,7 +9,7 @@ namespace ManageGames.Tests.Infrastructure;
 /// </summary>
 public static class TestDatabase
 {
-    // The same major version as compose.yaml.
+    /// <summary>The PostgreSQL image of the tests; keep it on the same major version as compose.yaml.</summary>
     public const string Image = "postgres:18-alpine";
 
     private static readonly Lazy<Task<PostgreSqlContainer>> Server = new(StartAsync);

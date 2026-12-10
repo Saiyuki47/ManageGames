@@ -4,7 +4,10 @@ namespace ManageGames.Services.Covers;
 public sealed record CoverImage(byte[] Data, string ContentType)
 {
     /// <summary>Upper limit for uploads and downloads; real covers are far smaller.</summary>
-    public const int MaxBytes = 5 * 1024 * 1024;
+    public const int MaxMegabytes = 5;
+
+    /// <summary><see cref="MaxMegabytes"/> in bytes.</summary>
+    public const int MaxBytes = MaxMegabytes * 1024 * 1024;
 
     /// <summary>For the file picker's accept attribute.</summary>
     public const string AcceptedTypes = "image/jpeg,image/png,image/webp,image/gif";

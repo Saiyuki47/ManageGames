@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace ManageGames.Tests;
 
-public class CoverTests(CoverFactory factory) : IClassFixture<CoverFactory>
+public sealed class CoverTests(CoverFactory factory) : IClassFixture<CoverFactory>
 {
     private FakeCoverProvider Provider => factory.Provider;
 
@@ -372,7 +372,7 @@ public class CoverTests(CoverFactory factory) : IClassFixture<CoverFactory>
     }
 
     [Fact]
-    public async Task FindMissingCovers_SearchesTheUsersGamesWithoutCover()
+    public async Task ScrapeCovers_SearchesTheUsersGamesWithoutCover()
     {
         var user = await factory.CreateUserAsync();
         var other = await factory.CreateUserAsync();
@@ -386,11 +386,11 @@ public class CoverTests(CoverFactory factory) : IClassFixture<CoverFactory>
         await browser.AddGameAsync(first);
         await browser.AddGameAsync(second);
         await otherBrowser.AddGameAsync(othersGame);
-        // Found now, e.g. because the API keys were added in the meantime.
+        // Found now, e.g. because the credentials were added in the meantime.
         Provider.Returns(first, Provider.Candidate(first));
         Provider.Returns(othersGame, Provider.Candidate(othersGame));
 
-        var succeeded = await factory.WithServiceAsync<CoverService, bool>(s => s.FindMissingCoversAsync(user.Username.ToUpperInvariant(), refresh: false, TimeSpan.Zero));
+        var succeeded = await factory.WithServiceAsync<CoverService, bool>(s => s.ScrapeCoversAsync(user.Username.ToUpperInvariant(), refresh: false, TimeSpan.Zero));
 
         Assert.True(succeeded);
         Assert.NotNull(Cover(factory.GameId(first)));
@@ -399,14 +399,14 @@ public class CoverTests(CoverFactory factory) : IClassFixture<CoverFactory>
         Assert.Equal(coverVersion, Cover(withCover)?.Version);
 
         // Without a username: everybody's games.
-        Assert.True(await factory.WithServiceAsync<CoverService, bool>(s => s.FindMissingCoversAsync(null, refresh: false, TimeSpan.Zero)));
+        Assert.True(await factory.WithServiceAsync<CoverService, bool>(s => s.ScrapeCoversAsync(null, refresh: false, TimeSpan.Zero)));
         Assert.NotNull(Cover(factory.GameId(othersGame)));
     }
 
     [Fact]
-    public async Task FindMissingCovers_Fails_ForUnknownUsers()
+    public async Task ScrapeCovers_Fails_ForUnknownUsers()
     {
-        Assert.False(await factory.WithServiceAsync<CoverService, bool>(s => s.FindMissingCoversAsync("nobody-" + Guid.NewGuid(), refresh: false, TimeSpan.Zero)));
+        Assert.False(await factory.WithServiceAsync<CoverService, bool>(s => s.ScrapeCoversAsync("nobody-" + Guid.NewGuid(), refresh: false, TimeSpan.Zero)));
     }
 
     [Fact]
@@ -454,7 +454,7 @@ public class CoverTests(CoverFactory factory) : IClassFixture<CoverFactory>
     }
 
     [Fact]
-    public async Task MissingThumbnails_AreMadeLater()
+    public async Task MissingThumbnails_AreCreatedLater()
     {
         var browser = await factory.SignInAsync(await factory.CreateUserAsync());
         var gameId = await AddGameWithoutCoverAsync(browser);
@@ -462,9 +462,9 @@ public class CoverTests(CoverFactory factory) : IClassFixture<CoverFactory>
         var version = Cover(gameId)!.Version;
         factory.Query(db => db.GameCovers.Where(c => c.GameId == gameId).ExecuteUpdate(s => s.SetProperty(c => c.Thumbnail, (byte[]?)null)));
 
-        var made = await factory.WithServiceAsync<CoverService, int>(s => s.CreateMissingThumbnailsAsync());
+        var created = await factory.WithServiceAsync<CoverService, int>(s => s.CreateMissingThumbnailsAsync());
 
-        Assert.True(made >= 1);
+        Assert.True(created >= 1);
         var cover = Cover(gameId)!;
         Assert.NotEmpty(cover.Thumbnail!);
         Assert.Equal(version, cover.Version);
@@ -506,10 +506,10 @@ public class CoverTests(CoverFactory factory) : IClassFixture<CoverFactory>
         Provider.Returns(names[uploaded], Provider.RegionalCandidate(names[uploaded], "de", "german.png"));
         Provider.Returns(names[noRegional], Provider.RegionalCandidate(names[noRegional], "us", "american.png"));
 
-        Assert.True(await factory.WithServiceAsync<CoverService, bool>(s => s.FindMissingCoversAsync(user.Username, refresh: false, TimeSpan.Zero)));
+        Assert.True(await factory.WithServiceAsync<CoverService, bool>(s => s.ScrapeCoversAsync(user.Username, refresh: false, TimeSpan.Zero)));
         Assert.Equal(before[american], Cover(american)!.Version);
 
-        Assert.True(await factory.WithServiceAsync<CoverService, bool>(s => s.FindMissingCoversAsync(user.Username, refresh: true, TimeSpan.Zero)));
+        Assert.True(await factory.WithServiceAsync<CoverService, bool>(s => s.ScrapeCoversAsync(user.Username, refresh: true, TimeSpan.Zero)));
         Assert.NotEqual(before[american], Cover(american)!.Version);
         Assert.True(Cover(american)!.IsAutomatic);
         Assert.Equal(before[uploaded], Cover(uploaded)!.Version);
@@ -568,7 +568,7 @@ public class CoverTests(CoverFactory factory) : IClassFixture<CoverFactory>
         {
             ["Name"] = name,
             ["Copies"] = "1",
-            ["OnWishList"] = "false",
+            ["IsOnWishlist"] = "false",
         });
     }
 
@@ -583,8 +583,8 @@ public class CoverTests(CoverFactory factory) : IClassFixture<CoverFactory>
     }
 }
 
-/// <summary>An installation without any API keys: everything works, only the search is unavailable.</summary>
-public class CoverWithoutSourcesTests(ManageGamesFactory factory) : IClassFixture<ManageGamesFactory>
+/// <summary>An installation without any cover credentials: everything works, only the search is unavailable.</summary>
+public sealed class CoverWithoutSourcesTests(ManageGamesFactory factory) : IClassFixture<ManageGamesFactory>
 {
     [Fact]
     public async Task CoverPicker_ExplainsThatNoSourceIsSetUp()
@@ -600,8 +600,8 @@ public class CoverWithoutSourcesTests(ManageGamesFactory factory) : IClassFixtur
     }
 
     [Fact]
-    public async Task FindMissingCovers_Fails_WithoutSources()
+    public async Task ScrapeCovers_Fails_WithoutSources()
     {
-        Assert.False(await factory.WithServiceAsync<CoverService, bool>(s => s.FindMissingCoversAsync(null, refresh: false, TimeSpan.Zero)));
+        Assert.False(await factory.WithServiceAsync<CoverService, bool>(s => s.ScrapeCoversAsync(null, refresh: false, TimeSpan.Zero)));
     }
 }

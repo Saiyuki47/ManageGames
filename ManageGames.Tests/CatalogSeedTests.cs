@@ -8,7 +8,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace ManageGames.Tests;
 
 /// <summary>The consoles and their makers every new database starts with.</summary>
-public class CatalogSeedTests(ManageGamesFactory factory) : IClassFixture<ManageGamesFactory>
+public sealed class CatalogSeedTests(ManageGamesFactory factory) : IClassFixture<ManageGamesFactory>
 {
     public const int ConsoleCount = 63;
     public const int CompanyCount = 23;

@@ -3,7 +3,7 @@
     ViewData["Title"] = "Users";
 }
 
-<h2 class="display-4">@ViewData["Title"]</h2>
+<h1 class="display-4">@ViewData["Title"]</h1>
 
 <div class="list-toolbar list-toolbar-end">
     <a class="button-link" asp-action="Create">Add a user</a>
@@ -27,7 +27,7 @@
                 <td>@user.UserName @(isSelf ? "(you)" : "")</td>
                 <td>@(user.IsAdmin ? "Admin" : "User")</td>
                 <td>@(user.MustChangePassword ? "Must be changed" : "Chosen by the user")</td>
-                <td>@user.CreatedAt.ToLocalTime().ToString("yyyy-MM-dd")</td>
+                <td>@user.CreatedAt.ToLocalTime().ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)</td>
                 <td>
                     @if (!isSelf)
                     {
