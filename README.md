@@ -303,6 +303,10 @@ dotnet dotnet-ef migrations add <Name> --project ManageGames   # after changing 
   database.
 - **Bootstrap** is managed with LibMan ([ManageGames/libman.json](ManageGames/libman.json)). To update
   it, change the version there and run `dotnet libman restore` in `ManageGames`.
+- **Updates** are made by hand: `dotnet list ManageGames.sln package --outdated` lists newer NuGet
+  packages. The .NET tools are pinned in `.config/dotnet-tools.json`, the PostgreSQL image in
+  `compose.yaml` and in `TestDatabase.Image` of the tests (keep both on the same major version), and the
+  actions by commit SHA in the workflows.
 
 ### Continuous integration
 
@@ -316,9 +320,6 @@ dotnet dotnet-ef migrations add <Name> --project ManageGames   # after changing 
   script injection or broad permissions). All actions are pinned to commit SHAs.
 - [.github/workflows/pages.yml](.github/workflows/pages.yml) publishes the landing page in `docs` with
   GitHub Pages.
-- [Dependabot](.github/dependabot.yml) proposes updates for the NuGet packages and analyzers, the .NET
-  tools, the GitHub Actions (including their pinned SHAs) and the PostgreSQL image every week. It doesn't
-  cover Bootstrap (LibMan) or the actionlint and zizmor versions in `dotnet.yml`.
 
 ### Project structure
 
