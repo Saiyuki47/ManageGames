@@ -18,7 +18,7 @@ concurrency:
 
 env:
   DOTNET_VERSION: '10.0.x'
-  SOLUTION: ManageGames.sln
+  SOLUTION: ManageGames.slnx
   PROJECT: ManageGames/ManageGames.csproj
   # The job fails when the test coverage of the app (without migrations) drops below these percentages.
   MIN_LINE_COVERAGE: 85
@@ -126,7 +126,7 @@ jobs:
       - name: Restore
         run: dotnet restore "$SOLUTION"
 
-      # Enforces `dotnet format` style; run `dotnet format ManageGames.sln` locally to fix.
+      # Enforces `dotnet format` style; run `dotnet format ManageGames.slnx` locally to fix.
       - name: Verify formatting
         run: dotnet format "$SOLUTION" --verify-no-changes --no-restore
 

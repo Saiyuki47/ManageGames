@@ -277,7 +277,7 @@ consoles that refer to it, without a console or maker. All timestamps are stored
 
 ```bash
 dotnet test                        # all tests; needs Docker (see below)
-dotnet format ManageGames.sln      # apply the code style from .editorconfig
+dotnet format ManageGames.slnx     # apply the code style from .editorconfig
 dotnet tool restore                # once: the pinned dotnet-ef, libman and reportgenerator tools
 dotnet dotnet-ef migrations add <Name> --project ManageGames   # after changing the model
 ```
@@ -304,7 +304,7 @@ dotnet dotnet-ef migrations add <Name> --project ManageGames   # after changing 
   database.
 - **Bootstrap** is managed with LibMan ([ManageGames/libman.json](ManageGames/libman.json)). To update
   it, change the version there and run `dotnet libman restore` in `ManageGames`.
-- **Updates** are made by hand: `dotnet list ManageGames.sln package --outdated` lists newer NuGet
+- **Updates** are made by hand: `dotnet list ManageGames.slnx package --outdated` lists newer NuGet
   packages. The .NET tools are pinned in `.config/dotnet-tools.json`, the PostgreSQL image in
   `compose.yaml` and in `TestDatabase.Image` of the tests (keep both on the same major version), and the
   actions by commit SHA in the workflows.
