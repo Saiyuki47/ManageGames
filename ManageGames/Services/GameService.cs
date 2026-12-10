@@ -11,12 +11,12 @@ public sealed record GameListItem(int Id, string Name, string? ConsoleName, int 
 /// Games belong to exactly one user. Every read and write here is scoped by the owner's id,
 /// so a user can never see or change another user's collection, even with a crafted game id.
 /// </summary>
-public class GameService(AppDbContext db)
+public sealed class GameService(AppDbContext db)
 {
-    public async Task<IReadOnlyList<GameListItem>> GetGamesAsync(Guid userId, bool onWishList, CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<GameListItem>> GetGamesAsync(Guid userId, bool isOnWishlist, CancellationToken cancellationToken = default)
     {
         return await db.Games
-            .Where(g => g.UserId == userId && g.IsOnWishList == onWishList)
+            .Where(g => g.UserId == userId && g.IsOnWishlist == isOnWishlist)
             .OrderBy(g => g.Name)
             // Only the cover's version, never its image data.
             .Select(g => new GameListItem(g.Id, g.Name, g.Console != null ? g.Console.Name : null, g.Copies, g.Cover != null ? (Guid?)g.Cover.Version : null))
@@ -32,7 +32,7 @@ public class GameService(AppDbContext db)
     }
 
     /// <summary>Returns the new game's id.</summary>
-    public async Task<int> AddGameAsync(Guid userId, string name, int copies, int? consoleId, bool onWishList, CancellationToken cancellationToken = default)
+    public async Task<int> AddGameAsync(Guid userId, string name, int copies, int? consoleId, bool isOnWishlist, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
 
@@ -42,7 +42,7 @@ public class GameService(AppDbContext db)
             Name = name.Trim(),
             Copies = Math.Max(1, copies),
             ConsoleId = await ExistingConsoleIdAsync(consoleId, cancellationToken),
-            IsOnWishList = onWishList,
+            IsOnWishlist = isOnWishlist,
         };
         db.Games.Add(game);
         await db.SaveChangesAsync(cancellationToken);
@@ -50,7 +50,7 @@ public class GameService(AppDbContext db)
     }
 
     /// <summary>Returns false when the game doesn't exist or belongs to someone else.</summary>
-    public async Task<bool> UpdateGameAsync(int id, Guid userId, string name, int copies, int? consoleId, bool onWishList, CancellationToken cancellationToken = default)
+    public async Task<bool> UpdateGameAsync(int id, Guid userId, string name, int copies, int? consoleId, bool isOnWishlist, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
 
@@ -63,7 +63,7 @@ public class GameService(AppDbContext db)
         game.Name = name.Trim();
         game.Copies = Math.Max(1, copies);
         game.ConsoleId = await ExistingConsoleIdAsync(consoleId, cancellationToken);
-        game.IsOnWishList = onWishList;
+        game.IsOnWishlist = isOnWishlist;
         await db.SaveChangesAsync(cancellationToken);
         return true;
     }

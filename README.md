@@ -277,8 +277,7 @@ consoles that refer to it, without a console or maker. All timestamps are stored
 
 ```bash
 dotnet test                        # all tests; needs Docker (see below)
-dotnet test --coverage --coverage-output-format cobertura   # the same, with code coverage
-dotnet format ManageGames.sln      # apply the code style from .editorconfig
+dotnet format ManageGames.slnx     # apply the code style from .editorconfig
 dotnet tool restore                # once: the pinned dotnet-ef, libman and reportgenerator tools
 dotnet dotnet-ef migrations add <Name> --project ManageGames   # after changing the model
 ```
@@ -295,15 +294,17 @@ dotnet dotnet-ef migrations add <Name> --project ManageGames   # after changing 
   (file-scoped namespaces, primary constructors, naming). Rules that don't fit the project are switched
   off in `.editorconfig` with the reason; deliberate exceptions in the code carry a `[SuppressMessage]`
   with a justification.
-- **Coverage**: `dotnet test --coverage` measures it with Microsoft.Testing.Platform; for a browsable
-  report run `dotnet reportgenerator -reports:TestResults/coverage.cobertura.xml -targetdir:TestResults/report
-  -classfilters:-ManageGames.Migrations.*` and open `TestResults/report/index.html`.
+- **Coverage** is measured by Microsoft.Testing.Platform, as in the CI:
+  `dotnet test --coverage --coverage-output-format cobertura --coverage-output coverage.cobertura.xml --results-directory TestResults`
+  writes `TestResults/coverage.cobertura.xml`, and
+  `dotnet reportgenerator -reports:TestResults/coverage.cobertura.xml -targetdir:TestResults/report -classfilters:'-ManageGames.Migrations.*'`
+  turns it into a browsable report, `TestResults/report/index.html`.
 - **Migrations**: the database schema comes from EF Core migrations in `ManageGames/Migrations`;
   starting data such as the console catalog is added by a migration too, so it is written once per
   database.
 - **Bootstrap** is managed with LibMan ([ManageGames/libman.json](ManageGames/libman.json)). To update
   it, change the version there and run `dotnet libman restore` in `ManageGames`.
-- **Updates** are made by hand: `dotnet list ManageGames.sln package --outdated` lists newer NuGet
+- **Updates** are made by hand: `dotnet list ManageGames.slnx package --outdated` lists newer NuGet
   packages. The .NET tools are pinned in `.config/dotnet-tools.json`, the PostgreSQL image in
   `compose.yaml` and in `TestDatabase.Image` of the tests (keep both on the same major version), and the
   actions by commit SHA in the workflows.
@@ -330,6 +331,7 @@ dotnet dotnet-ef migrations add <Name> --project ManageGames   # after changing 
 | `ManageGames/Services` | Games, covers, consoles and companies on EF Core; accounts, sessions and user administration on Identity |
 | `ManageGames/Services/Covers` | The cover search: the ScreenScraper, IGDB and SteamGridDB sources, title, console and region matching, image downloads, thumbnails |
 | `ManageGames/Auth` | Password rules, session checks for the auth cookie, security headers, security logging, forced password change |
+| `ManageGames/Helpers` | The search of the list pages (ignoring case and spaces) |
 | `ManageGames/Data`, `ManageGames/Models` | The EF Core database context and the entities |
 | `ManageGames/Migrations` | The database schema and the console catalog |
 | `ManageGames/ViewModels`, `ManageGames/Views` | Forms with their validation rules, and the Razor pages |

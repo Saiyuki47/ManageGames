@@ -6,7 +6,7 @@ using SkiaSharp;
 
 namespace ManageGames.Tests;
 
-public class CoverThumbnailTests
+public sealed class CoverThumbnailTests
 {
     [Theory]
     [InlineData(600, 900, 85, 128)]

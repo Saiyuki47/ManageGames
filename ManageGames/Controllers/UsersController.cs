@@ -9,11 +9,11 @@ namespace ManageGames.Controllers;
 
 /// <summary>User administration: create accounts, reset forgotten passwords, delete accounts.</summary>
 [Authorize(Roles = Roles.Admin)]
-public class UsersController(UserService users, ILogger<UsersController> logger) : Controller
+public sealed class UsersController(UserService users, ILogger<UsersController> logger) : Controller
 {
-    public async Task<IActionResult> Index()
+    public async Task<IActionResult> Index(CancellationToken cancellationToken)
     {
-        return View(new UserListViewModel { Users = await users.GetUsersAsync(), CurrentUserId = User.GetUserId() });
+        return View(new UserListViewModel { Users = await users.GetUsersAsync(cancellationToken), CurrentUserId = User.GetUserId() });
     }
 
     [HttpGet]
@@ -36,14 +36,13 @@ public class UsersController(UserService users, ILogger<UsersController> logger)
         {
             foreach (var error in result.Errors)
             {
-                if (error.Code == nameof(IdentityErrorDescriber.DuplicateUserName))
+                var (field, message) = error.Code switch
                 {
-                    ModelState.AddModelError(nameof(form.Username), "This username is already taken.");
-                }
-                else
-                {
-                    ModelState.AddModelError(IsUsernameError(error) ? nameof(form.Username) : nameof(form.Password), error.Description);
-                }
+                    nameof(IdentityErrorDescriber.DuplicateUserName) => (nameof(form.Username), "This username is already taken."),
+                    nameof(IdentityErrorDescriber.InvalidUserName) => (nameof(form.Username), error.Description),
+                    _ => (nameof(form.Password), error.Description),
+                };
+                ModelState.AddModelError(field, message);
             }
             return View(form);
         }
@@ -60,7 +59,7 @@ public class UsersController(UserService users, ILogger<UsersController> logger)
         // Admins change their own password like everybody else, with the current one.
         if (id == User.GetUserId())
         {
-            return RedirectToAction("ChangePassword", "Account");
+            return RedirectToAction(nameof(AccountController.ChangePassword), "Account");
         }
 
         var user = await users.GetUserAsync(id);
@@ -76,7 +75,7 @@ public class UsersController(UserService users, ILogger<UsersController> logger)
     {
         if (id == User.GetUserId())
         {
-            return RedirectToAction("ChangePassword", "Account");
+            return RedirectToAction(nameof(AccountController.ChangePassword), "Account");
         }
 
         var user = await users.GetUserAsync(id);
@@ -122,10 +121,5 @@ public class UsersController(UserService users, ILogger<UsersController> logger)
                 break;
         }
         return RedirectToAction(nameof(Index));
-    }
-
-    private static bool IsUsernameError(IdentityError error)
-    {
-        return error.Code is nameof(IdentityErrorDescriber.InvalidUserName) or nameof(IdentityErrorDescriber.DuplicateUserName);
     }
 }

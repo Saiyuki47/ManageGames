@@ -9,7 +9,7 @@ namespace ManageGames.Services;
 /// Server-side sessions: each sign-in gets a random id that the auth cookie carries and that is checked on
 /// every request. Ending a session revokes that one cookie (and every copy of it) on the server.
 /// </summary>
-public class SessionService(AppDbContext db, IConfiguration configuration)
+public sealed class SessionService(AppDbContext db, IConfiguration configuration)
 {
     /// <summary>How long a session may last at most, however active it is (OWASP: absolute timeout).</summary>
     public static readonly TimeSpan DefaultAbsoluteLifetime = TimeSpan.FromHours(12);
@@ -26,7 +26,7 @@ public class SessionService(AppDbContext db, IConfiguration configuration)
 
         var session = new UserSession
         {
-            Id = Convert.ToHexString(RandomNumberGenerator.GetBytes(32)),
+            Id = RandomNumberGenerator.GetHexString(64),
             UserId = userId,
             CreatedAt = now,
             ExpiresAt = now + AbsoluteLifetime,

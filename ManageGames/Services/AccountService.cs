@@ -13,7 +13,7 @@ public enum LoginResult
 }
 
 /// <summary>The signed-in user's own account: logging in and out, changing the password.</summary>
-public class AccountService(
+public sealed class AccountService(
     UserManager<AppUser> userManager,
     SignInManager<AppUser> signInManager,
     SessionService sessions)
@@ -74,12 +74,11 @@ public class AccountService(
         }
 
         user.MustChangePassword = false;
-        await userManager.UpdateAsync(user);
+        await userManager.UpdateAsync(user).ThrowIfFailedAsync("Saving the user failed");
         await sessions.EndAllAsync(user.Id);
         await signInManager.SignInAsync(user, isPersistent: false);
         return result;
     }
-
 
     [SuppressMessage("Major Code Smell", "S2696", Justification = "Every instance shares the hasher configuration, so a concurrent first write stores the same kind of hash.")]
     private void SpendHashingTime(string password)

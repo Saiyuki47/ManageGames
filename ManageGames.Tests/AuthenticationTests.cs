@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace ManageGames.Tests;
 
-public class AuthenticationTests(ManageGamesFactory factory) : IClassFixture<ManageGamesFactory>
+public sealed class AuthenticationTests(ManageGamesFactory factory) : IClassFixture<ManageGamesFactory>
 {
     [Fact]
     public async Task ProtectedPage_SendsAnonymousVisitorToLogin()

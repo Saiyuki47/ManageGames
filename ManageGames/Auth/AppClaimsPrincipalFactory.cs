@@ -6,7 +6,7 @@ using Microsoft.Extensions.Options;
 namespace ManageGames.Auth;
 
 /// <summary>Adds the pending-password-change flag to the claims Identity puts into the auth cookie.</summary>
-public class AppClaimsPrincipalFactory(
+public sealed class AppClaimsPrincipalFactory(
     UserManager<AppUser> userManager,
     RoleManager<IdentityRole<Guid>> roleManager,
     IOptions<IdentityOptions> options)

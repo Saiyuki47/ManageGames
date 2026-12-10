@@ -13,16 +13,21 @@ namespace ManageGames.Services.Covers;
 /// game, so results can be matched against the game's console. Access goes through a Twitch application:
 /// its client id and secret are exchanged for an access token, which is kept until it expires.
 /// </summary>
-public sealed partial class IgdbCoverProvider(IHttpClientFactory httpClientFactory, IOptionsMonitor<CoverOptions> options, TimeProvider time)
+public sealed partial class IgdbCoverProvider(IHttpClientFactory httpClientFactory, IOptionsMonitor<CoverOptions> options, TimeProvider timeProvider)
     : ICoverProvider, IDisposable
 {
     public const string ProviderName = "IGDB";
     public const string ImageHost = "images.igdb.com";
 
     private const int MaxResults = 20;
+    // https://api-docs.igdb.com/#images: cover_big is 264 × 374, the _2x variant twice that.
+    private const string ImageSize = "t_cover_big_2x";
+    private const string PreviewSize = "t_cover_big";
     private static readonly Uri TokenUrl = new("https://id.twitch.tv/oauth2/token");
     private static readonly Uri GamesUrl = new("https://api.igdb.com/v4/games");
-    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower };
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web) { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower };
+    // Tokens are renewed this long before they expire, so a request never starts with one that is about to.
+    private static readonly TimeSpan TokenRenewalMargin = TimeSpan.FromMinutes(1);
 
     private readonly SemaphoreSlim _tokenLock = new(1, 1);
     private AccessToken? _token;
@@ -35,8 +40,7 @@ public sealed partial class IgdbCoverProvider(IHttpClientFactory httpClientFacto
 
     public bool IsOwnImage(Uri url)
     {
-        return url.IsAbsoluteUri && url.Scheme == Uri.UriSchemeHttps && url.IsDefaultPort
-            && string.Equals(url.Host, ImageHost, StringComparison.OrdinalIgnoreCase);
+        return url.IsHttpsOnDefaultPort() && string.Equals(url.Host, ImageHost, StringComparison.OrdinalIgnoreCase);
     }
 
     public async Task<IReadOnlyList<CoverCandidate>> SearchAsync(string title, CancellationToken cancellationToken)
@@ -87,7 +91,7 @@ public sealed partial class IgdbCoverProvider(IHttpClientFactory httpClientFacto
             return null;
         }
         response.EnsureSuccessStatusCode();
-        return await response.Content.ReadFromJsonAsync<IReadOnlyList<IgdbGame>>(Json, cancellationToken) ?? [];
+        return await response.Content.ReadFromJsonAsync<IReadOnlyList<IgdbGame>>(JsonOptions, cancellationToken) ?? [];
     }
 
     private async Task<string> GetTokenAsync(bool renew, CancellationToken cancellationToken)
@@ -97,7 +101,7 @@ public sealed partial class IgdbCoverProvider(IHttpClientFactory httpClientFacto
         try
         {
             // A token belongs to the client id it was issued for; changed settings need a new one.
-            if (!renew && _token is { } cached && cached.ClientId == settings.ClientId && time.GetUtcNow() < cached.ExpiresAt)
+            if (!renew && _token is { } cached && cached.ClientId == settings.ClientId && timeProvider.GetUtcNow() < cached.ExpiresAt)
             {
                 return cached.Value;
             }
@@ -112,14 +116,14 @@ public sealed partial class IgdbCoverProvider(IHttpClientFactory httpClientFacto
             });
             using var response = await client.PostAsync(TokenUrl, content, cancellationToken);
             response.EnsureSuccessStatusCode();
-            var token = await response.Content.ReadFromJsonAsync<TwitchToken>(Json, cancellationToken);
+            var token = await response.Content.ReadFromJsonAsync<TwitchToken>(JsonOptions, cancellationToken);
             if (string.IsNullOrEmpty(token?.AccessToken))
             {
                 throw new HttpRequestException("Twitch returned no access token.");
             }
 
-            // Renew a minute early, so a request never starts with a token that is about to expire.
-            _token = new AccessToken(token.AccessToken, settings.ClientId, time.GetUtcNow().AddSeconds(token.ExpiresIn - 60));
+            var expiresAt = timeProvider.GetUtcNow().AddSeconds(token.ExpiresIn) - TokenRenewalMargin;
+            _token = new AccessToken(token.AccessToken, settings.ClientId, expiresAt);
             return _token.Value;
         }
         finally
@@ -140,23 +144,23 @@ public sealed partial class IgdbCoverProvider(IHttpClientFactory httpClientFacto
             platforms.Select(p => p.PlatformName).OfType<string>().ToList(),
             platforms.SelectMany(p => new[] { p.Abbreviation, p.AlternativeName }).OfType<string>().ToList(),
             game.FirstReleaseDate is { } released ? DateTimeOffset.FromUnixTimeSeconds(released).Year : null,
-            ImageUrl("t_cover_big_2x", game.Cover!.ImageId!),
-            ImageUrl("t_cover_big", game.Cover.ImageId!));
+            BuildImageUrl(ImageSize, game.Cover!.ImageId!),
+            BuildImageUrl(PreviewSize, game.Cover.ImageId!));
 
         yield return main;
         foreach (var localization in localizations.Where(l => IsValidImageId(l.Cover?.ImageId) && l.Cover!.ImageId != game.Cover.ImageId))
         {
             yield return main with
             {
-                ImageUrl = ImageUrl("t_cover_big_2x", localization.Cover!.ImageId!),
-                PreviewUrl = ImageUrl("t_cover_big", localization.Cover.ImageId!),
-                Region = RegionName(localization.Region?.Identifier),
+                ImageUrl = BuildImageUrl(ImageSize, localization.Cover!.ImageId!),
+                PreviewUrl = BuildImageUrl(PreviewSize, localization.Cover.ImageId!),
+                Region = ToRegionName(localization.Region?.Identifier),
             };
         }
     }
 
     // IGDB's region identifiers ("EU", "ja-JP", "ko-KR") as ScreenScraper's short names, like CoverOptions.Regions.
-    private static string? RegionName(string? identifier)
+    private static string? ToRegionName(string? identifier)
     {
         return identifier switch
         {
@@ -172,8 +176,7 @@ public sealed partial class IgdbCoverProvider(IHttpClientFactory httpClientFacto
         return imageId != null && ValidImageId().IsMatch(imageId);
     }
 
-    // https://api-docs.igdb.com/#images: cover_big is 264 × 374, the _2x variant twice that.
-    private static Uri ImageUrl(string size, string imageId)
+    private static Uri BuildImageUrl(string size, string imageId)
     {
         return new Uri($"https://{ImageHost}/igdb/image/upload/{size}/{imageId}.jpg");
     }

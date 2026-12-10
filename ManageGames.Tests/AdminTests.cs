@@ -3,7 +3,7 @@ using ManageGames.Tests.Infrastructure;
 
 namespace ManageGames.Tests;
 
-public class AdminTests(ManageGamesFactory factory) : IClassFixture<ManageGamesFactory>
+public sealed class AdminTests(ManageGamesFactory factory) : IClassFixture<ManageGamesFactory>
 {
     [Theory]
     [InlineData("/Consoles")]

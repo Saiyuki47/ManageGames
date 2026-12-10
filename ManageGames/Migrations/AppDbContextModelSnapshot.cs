@@ -18,7 +18,7 @@ namespace ManageGames.Migrations
 #pragma warning disable 612, 618
             modelBuilder
                 .HasAnnotation("Npgsql:CollationDefinition:names", "und,und,icu,True")
-                .HasAnnotation("ProductVersion", "10.0.12")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -149,7 +149,7 @@ namespace ManageGames.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasDefaultValueSql("CURRENT_TIMESTAMP");
 
-                    b.Property<bool>("IsOnWishList")
+                    b.Property<bool>("IsOnWishlist")
                         .HasColumnType("boolean");
 
                     b.Property<string>("Name")
@@ -169,7 +169,7 @@ namespace ManageGames.Migrations
 
                     b.HasIndex("ConsoleId");
 
-                    b.HasIndex("UserId", "IsOnWishList");
+                    b.HasIndex("UserId", "IsOnWishlist");
 
                     b.ToTable("Games");
                 });

@@ -9,7 +9,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace ManageGames.Tests;
 
-public class SecurityTests(ManageGamesFactory factory) : IClassFixture<ManageGamesFactory>
+public sealed class SecurityTests(ManageGamesFactory factory) : IClassFixture<ManageGamesFactory>
 {
     [Fact]
     public async Task Responses_CarryTheSecurityHeaders()
@@ -95,7 +95,7 @@ public class SecurityTests(ManageGamesFactory factory) : IClassFixture<ManageGam
 }
 
 /// <summary>Identity re-validates the security stamp on every request, which also refreshes the claims.</summary>
-public class ConstantStampValidationFactory : ManageGamesFactory
+public sealed class ConstantStampValidationFactory : ManageGamesFactory
 {
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -105,7 +105,7 @@ public class ConstantStampValidationFactory : ManageGamesFactory
     }
 }
 
-public class SecurityStampRefreshTests(ConstantStampValidationFactory factory) : IClassFixture<ConstantStampValidationFactory>
+public sealed class SecurityStampRefreshTests(ConstantStampValidationFactory factory) : IClassFixture<ConstantStampValidationFactory>
 {
     [Fact]
     public async Task Session_SurvivesIdentityRefreshingTheClaims()

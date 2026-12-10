@@ -11,7 +11,7 @@ namespace ManageGames.Controllers;
 
 /// <summary>Consoles are shared by all users, so only admins may manage them.</summary>
 [Authorize(Roles = Roles.Admin)]
-public class ConsolesController(ConsoleService consoles, CompanyService companies) : Controller
+public sealed class ConsolesController(ConsoleService consoles, CompanyService companies) : Controller
 {
     public async Task<IActionResult> Index(string? search, CancellationToken cancellationToken)
     {

@@ -8,7 +8,7 @@ using Microsoft.Extensions.Logging;
 namespace ManageGames.Tests;
 
 /// <summary>Starts the app like a fresh install: no admin password is configured.</summary>
-public class FreshInstallFactory : ManageGamesFactory
+public sealed class FreshInstallFactory : ManageGamesFactory
 {
     public CapturingLoggerProvider Logs { get; } = new();
 
@@ -21,7 +21,7 @@ public class FreshInstallFactory : ManageGamesFactory
     }
 }
 
-public class SeedingTests(FreshInstallFactory factory) : IClassFixture<FreshInstallFactory>
+public sealed class SeedingTests(FreshInstallFactory factory) : IClassFixture<FreshInstallFactory>
 {
     [Fact]
     public async Task FreshInstall_LogsAOneTimeAdminPassword_ThatMustBeChanged()

@@ -18,6 +18,8 @@ public static class CoverThumbnail
     /// </summary>
     public const long MaxPixels = 40_000_000;
 
+    private const int WebpQuality = 80;
+
     private static readonly SKSamplingOptions Sampling = new(SKCubicResampler.Mitchell);
 
     /// <summary>The thumbnail as WebP, or null when the data can't be decoded as an image or has more than <paramref name="maxPixels"/>.</summary>
@@ -47,7 +49,7 @@ public static class CoverThumbnail
             SKAlphaType.Premul);
         using var resized = decoded.Resize(size, Sampling);
         using var image = resized == null ? null : SKImage.FromBitmap(resized);
-        using var webp = image?.Encode(SKEncodedImageFormat.Webp, 80);
+        using var webp = image?.Encode(SKEncodedImageFormat.Webp, WebpQuality);
         return webp?.ToArray();
     }
 }

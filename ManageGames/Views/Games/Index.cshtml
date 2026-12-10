@@ -1,13 +1,13 @@
 @model GameListViewModel
 @{
-    ViewData["Title"] = Model.IsWishList ? "Wishlist" : "Games";
+    ViewData["Title"] = Model.IsWishlist ? "Wishlist" : "Games";
 }
 
-<h2 class="display-4">@ViewData["Title"]</h2>
+<h1 class="display-4">@ViewData["Title"]</h1>
 
 <div class="list-toolbar">
     <partial name="_SearchForm" model="Model.Search ?? string.Empty" />
-    <a class="button-link" asp-action="Create" asp-route-wishlist="@(Model.IsWishList ? "true" : null)">Add a game</a>
+    <a class="button-link" asp-action="Create" asp-route-wishlist="@(Model.IsWishlist ? "true" : null)">Add a game</a>
 </div>
 
 @if (Model.Games.Count == 0)

@@ -12,10 +12,10 @@ namespace ManageGames.Controllers;
 
 /// <summary>Login, logout and the signed-in user's own password.</summary>
 [Authorize]
-public class AccountController(AccountService accounts, IAntiforgery antiforgery, ILogger<AccountController> logger) : Controller
+public sealed class AccountController(AccountService accounts, IAntiforgery antiforgery, ILogger<AccountController> logger) : Controller
 {
     // One message for every failure, so it doesn't reveal whether the username exists or is locked.
-    public const string LoginFailedMessage = "Wrong username or password. After several failed attempts, an account is locked for a few minutes.";
+    private const string LoginFailedMessage = "Wrong username or password. After several failed attempts, an account is locked for a few minutes.";
 
     [HttpPost]
     [AllowAnonymous]
@@ -54,7 +54,7 @@ public class AccountController(AccountService accounts, IAntiforgery antiforgery
 
         // Redirect instead of rendering the page, so reloading it doesn't resend the password.
         TempData[TempDataKeys.LoginError] = LoginFailedMessage;
-        return RedirectToAction("Index", "Home", new { form.ReturnUrl });
+        return RedirectToAction(nameof(HomeController.Index), "Home", new { form.ReturnUrl });
     }
 
     [HttpPost]
@@ -74,7 +74,7 @@ public class AccountController(AccountService accounts, IAntiforgery antiforgery
             await accounts.SignOutAsync();
             logger.LoggedOut(User.Identity.Name);
         }
-        return RedirectToAction("Index", "Home");
+        return RedirectToAction(nameof(HomeController.Index), "Home");
     }
 
     [HttpGet]
@@ -119,7 +119,7 @@ public class AccountController(AccountService accounts, IAntiforgery antiforgery
 
         logger.PasswordChanged(User.Identity?.Name);
         TempData[TempDataKeys.Message] = "Your password was changed.";
-        return RedirectToAction("Index", "Games");
+        return RedirectToAction(nameof(GamesController.Index), "Games");
     }
 
     [HttpGet]
@@ -136,6 +136,6 @@ public class AccountController(AccountService accounts, IAntiforgery antiforgery
         {
             return LocalRedirect(returnUrl);
         }
-        return RedirectToAction("Index", "Games");
+        return RedirectToAction(nameof(GamesController.Index), "Games");
     }
 }

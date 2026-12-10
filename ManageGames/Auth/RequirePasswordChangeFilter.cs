@@ -1,3 +1,4 @@
+using ManageGames.Controllers;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
 
@@ -16,14 +17,14 @@ public sealed class AllowPendingPasswordChangeAttribute : Attribute
 /// Global filter: a signed-in user who still has to replace a generated, admin-assigned or
 /// reset password is sent to the change-password page until they have done so.
 /// </summary>
-public class RequirePasswordChangeFilter : IActionFilter
+public sealed class RequirePasswordChangeFilter : IActionFilter
 {
     public void OnActionExecuting(ActionExecutingContext context)
     {
         if (context.HttpContext.User.HasPendingPasswordChange()
             && !context.ActionDescriptor.EndpointMetadata.OfType<AllowPendingPasswordChangeAttribute>().Any())
         {
-            context.Result = new RedirectToActionResult("ChangePassword", "Account", null);
+            context.Result = new RedirectToActionResult(nameof(AccountController.ChangePassword), "Account", routeValues: null);
         }
     }
 

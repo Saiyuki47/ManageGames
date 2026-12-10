@@ -6,7 +6,7 @@ using Microsoft.AspNetCore.Identity;
 
 namespace ManageGames.Tests;
 
-public class AccountTests(ManageGamesFactory factory) : IClassFixture<ManageGamesFactory>
+public sealed class AccountTests(ManageGamesFactory factory) : IClassFixture<ManageGamesFactory>
 {
     [Fact]
     public async Task CreatedUser_MustChooseOwnPassword_BeforeUsingTheApp()

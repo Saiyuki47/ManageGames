@@ -1,16 +1,16 @@
 namespace ManageGames.Services.Covers;
 
 /// <summary>
-/// Settings of the cover search (configuration section "Covers"). The API keys are secrets: keep them in the
+/// Settings of the cover search (configuration section "Covers"). The credentials are secrets: keep them in the
 /// user secrets or in environment variables, never in appsettings.json.
 /// </summary>
-public class CoverOptions
+public sealed class CoverOptions
 {
     public const string SectionName = "Covers";
 
     /// <summary>
     /// The cover sources in the order they are tried when a game is added, comma-separated. Sources without
-    /// API keys are skipped, so it is enough to configure the ones you have. ScreenScraper comes first because
+    /// credentials are skipped, so it is enough to configure the ones you have. ScreenScraper comes first because
     /// it has the boxes of each region; IGDB mostly has North American ones.
     /// </summary>
     public string Providers { get; set; } =
@@ -33,7 +33,7 @@ public class CoverOptions
 }
 
 /// <summary>A Twitch application (https://dev.twitch.tv/console), which IGDB uses for its API access.</summary>
-public class IgdbOptions
+public sealed class IgdbOptions
 {
     public string? ClientId { get; set; }
     public string? ClientSecret { get; set; }
@@ -43,7 +43,7 @@ public class IgdbOptions
 /// ScreenScraper (https://www.screenscraper.fr) needs developer credentials, which its team hands out on
 /// request in the forum; a user account (Username, Password) is optional and raises the request limits.
 /// </summary>
-public class ScreenScraperOptions
+public sealed class ScreenScraperOptions
 {
     public string? DevId { get; set; }
     public string? DevPassword { get; set; }
@@ -56,7 +56,7 @@ public class ScreenScraperOptions
 }
 
 /// <summary>An API key from https://www.steamgriddb.com/profile/preferences/api.</summary>
-public class SteamGridDbOptions
+public sealed class SteamGridDbOptions
 {
     public string? ApiKey { get; set; }
 }

@@ -1,10 +1,6 @@
 namespace ManageGames.Helpers;
 
-/// <summary>
-/// Shared case- and whitespace-insensitive substring filter used by the list pages
-/// (games, wishlist, consoles, companies), so the normalize-and-contains search logic
-/// lives in one place instead of being copy-pasted per controller action.
-/// </summary>
+/// <summary>The search of the list pages (games, wishlist, consoles, companies): a substring filter that ignores case and spaces.</summary>
 public static class SearchFilter
 {
     /// <summary>
@@ -19,11 +15,11 @@ public static class SearchFilter
         }
 
         var normalizedTerm = Normalize(term);
-        return items.Where(x => Normalize(selector(x)).Contains(normalizedTerm, StringComparison.Ordinal)).ToList();
+        return items.Where(item => Normalize(selector(item)).Contains(normalizedTerm, StringComparison.Ordinal)).ToList();
     }
 
     private static string Normalize(string? value)
     {
-        return (value ?? string.Empty).ToLowerInvariant().Replace(" ", string.Empty);
+        return (value ?? string.Empty).ToLowerInvariant().Replace(" ", string.Empty, StringComparison.Ordinal);
     }
 }

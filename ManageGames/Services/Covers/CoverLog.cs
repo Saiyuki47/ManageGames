@@ -24,9 +24,9 @@ public static partial class CoverLog
     [LoggerMessage(EventId = 2006, Level = LogLevel.Error, Message = "There is no user '{Username}'.")]
     public static partial void UnknownUser(this ILogger logger, string username);
 
-    [LoggerMessage(EventId = 2007, Level = LogLevel.Information, Message = "Searched covers for {Searched} games and stored {Found}.")]
-    public static partial void MissingCoversSearched(this ILogger logger, int searched, int found);
+    [LoggerMessage(EventId = 2007, Level = LogLevel.Information, Message = "Searched covers for {Searched} games and stored {Stored}.")]
+    public static partial void CoversScraped(this ILogger logger, int searched, int stored);
 
-    [LoggerMessage(EventId = 2008, Level = LogLevel.Information, Message = "Made {Count} missing cover thumbnails.")]
+    [LoggerMessage(EventId = 2008, Level = LogLevel.Information, Message = "Created {Count} missing cover thumbnails.")]
     public static partial void ThumbnailsCreated(this ILogger logger, int count);
 }

@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using ManageGames.Auth;
-using ManageGames.Models;
+using ManageGames.ViewModels;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -9,14 +9,14 @@ namespace ManageGames.Controllers;
 
 /// <summary>The public pages. Everything else requires a signed-in user.</summary>
 [AllowAnonymous]
-public class HomeController : Controller
+public sealed class HomeController : Controller
 {
-    // The start page hosts the login form; signed-in users go straight to their games.
+    /// <summary>The start page hosts the login form; signed-in users go straight to their games.</summary>
     public IActionResult Index()
     {
         if (User.Identity?.IsAuthenticated == true)
         {
-            return RedirectToAction("Index", "Games");
+            return RedirectToAction(nameof(GamesController.Index), "Games");
         }
         return View();
     }
@@ -26,8 +26,10 @@ public class HomeController : Controller
         return View();
     }
 
-    // Friendly page for error status codes without a body (404 and the like), re-executed by the
-    // status code pages middleware with the original method, hence the ignored antiforgery token.
+    /// <summary>
+    /// Friendly page for error status codes without a body (404 and the like), re-executed by the status code
+    /// pages middleware with the original method, hence the ignored antiforgery token.
+    /// </summary>
     [AllowPendingPasswordChange]
     [IgnoreAntiforgeryToken]
     [SuppressMessage("Security", "S4502", Justification = "Read-only error page.")]
@@ -36,6 +38,10 @@ public class HomeController : Controller
         return View(code);
     }
 
+    /// <summary>
+    /// Page for unhandled exceptions outside of development, re-executed by the exception handler with the original
+    /// method like <see cref="HttpStatus"/>.
+    /// </summary>
     [AllowPendingPasswordChange]
     [IgnoreAntiforgeryToken]
     [SuppressMessage("Security", "S4502", Justification = "Read-only error page.")]

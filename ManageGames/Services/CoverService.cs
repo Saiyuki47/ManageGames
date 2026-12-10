@@ -26,13 +26,22 @@ public enum CoverChoiceResult
 /// The covers of the users' games: stored in the database, found automatically or chosen and uploaded by the user.
 /// Like <see cref="GameService"/>, every access is scoped by the owner's id.
 /// </summary>
-public class CoverService(
+public sealed class CoverService(
     AppDbContext db,
     CoverScraper scraper,
     IOptionsMonitor<CoverOptions> options,
     ILookupNormalizer normalizer,
     ILogger<CoverService> logger)
 {
+    /// <summary>
+    /// The pause between two games in <see cref="ScrapeCoversAsync"/>, to stay well below the sources' rate limits
+    /// (IGDB: four requests per second).
+    /// </summary>
+    public static readonly TimeSpan PauseBetweenGames = TimeSpan.FromMilliseconds(300);
+
+    /// <summary>How many full images <see cref="CreateMissingThumbnailsAsync"/> loads into memory at once.</summary>
+    private const int ThumbnailBatchSize = 20;
+
     public Task<GameCover?> GetCoverAsync(int gameId, Guid userId, CancellationToken cancellationToken = default)
     {
         return db.GameCovers
@@ -85,24 +94,27 @@ public class CoverService(
     }
 
     /// <summary>
-    /// Makes the thumbnails that are still missing, e.g. of covers stored before thumbnails existed. Runs at
-    /// startup; returns how many it made.
+    /// Creates the thumbnails that are still missing, e.g. of covers stored before thumbnails existed. Runs at
+    /// startup; logs and returns how many it created.
     /// </summary>
     public async Task<int> CreateMissingThumbnailsAsync(CancellationToken cancellationToken = default)
     {
-        var made = 0;
+        var created = 0;
         while (true)
         {
-            // In small batches, so only a few full images are in memory at once.
             var batch = await db.GameCovers
                 .Where(c => c.Thumbnail == null)
                 .OrderBy(c => c.GameId)
                 .Select(c => new { c.GameId, c.Version, c.Data })
-                .Take(20)
+                .Take(ThumbnailBatchSize)
                 .ToListAsync(cancellationToken);
             if (batch.Count == 0)
             {
-                return made;
+                if (created > 0)
+                {
+                    logger.ThumbnailsCreated(created);
+                }
+                return created;
             }
 
             foreach (var cover in batch)
@@ -110,7 +122,7 @@ public class CoverService(
                 var thumbnail = CoverThumbnail.Create(cover.Data) ?? [];
                 // Only if the cover wasn't replaced meanwhile (a replaced one has its thumbnail already). An image
                 // that can't be scaled down gets an empty one, so it isn't tried again at every start.
-                made += await db.GameCovers
+                created += await db.GameCovers
                     .Where(c => c.GameId == cover.GameId && c.Version == cover.Version && c.Thumbnail == null)
                     .ExecuteUpdateAsync(setters => setters.SetProperty(c => c.Thumbnail, thumbnail), cancellationToken);
             }
@@ -130,10 +142,10 @@ public class CoverService(
     }
 
     /// <summary>Downloads and stores a cover the user picked from the search results.</summary>
-    public async Task<CoverChoiceResult> ChooseCoverAsync(int gameId, Guid userId, string? provider, string? imageUrl, CancellationToken cancellationToken = default)
+    public async Task<CoverChoiceResult> ChooseCoverAsync(int gameId, Guid userId, string? providerName, string? imageUrl, CancellationToken cancellationToken = default)
     {
-        var source = scraper.FindProvider(provider);
-        if (source == null || !Uri.TryCreate(imageUrl, UriKind.Absolute, out var url) || !source.IsOwnImage(url))
+        var provider = scraper.FindProvider(providerName);
+        if (provider == null || !Uri.TryCreate(imageUrl, UriKind.Absolute, out var url) || !provider.IsOwnImage(url))
         {
             return CoverChoiceResult.NotAllowed;
         }
@@ -147,7 +159,7 @@ public class CoverService(
         {
             return CoverChoiceResult.DownloadFailed;
         }
-        return await SetCoverAsync(gameId, userId, image, source.Name, isAutomatic: false, cancellationToken) ? CoverChoiceResult.Saved : CoverChoiceResult.GameNotFound;
+        return await SetCoverAsync(gameId, userId, image, provider.Name, isAutomatic: false, cancellationToken) ? CoverChoiceResult.Saved : CoverChoiceResult.GameNotFound;
     }
 
     /// <summary>
@@ -163,9 +175,9 @@ public class CoverService(
 
         var game = await db.Games
             .Where(g => g.Id == gameId && g.UserId == userId && g.Cover == null)
-            .Select(g => new { g.Name, Console = g.Console != null ? g.Console.Name : null })
+            .Select(g => new { g.Name, ConsoleName = g.Console != null ? g.Console.Name : null })
             .FirstOrDefaultAsync(cancellationToken);
-        return game != null && await SearchAndStoreAsync(gameId, userId, game.Name, game.Console, preferredRegionOnly: false, cancellationToken);
+        return game != null && await SearchAndStoreAsync(gameId, userId, game.Name, game.ConsoleName, preferredRegionOnly: false, cancellationToken);
     }
 
     /// <summary>
@@ -174,7 +186,7 @@ public class CoverService(
     /// replaced if a source has one of a preferred region (<see cref="CoverOptions.Regions"/>); covers the user
     /// chose or uploaded are never touched. Returns false when no source is configured or the user doesn't exist.
     /// </summary>
-    public async Task<bool> FindMissingCoversAsync(string? username, bool refresh, TimeSpan pauseBetweenGames, CancellationToken cancellationToken = default)
+    public async Task<bool> ScrapeCoversAsync(string? username, bool refresh, TimeSpan pauseBetweenGames, CancellationToken cancellationToken = default)
     {
         if (scraper.GetActiveProviders().Count == 0)
         {
@@ -197,31 +209,30 @@ public class CoverService(
         var games = await db.Games
             .Where(g => (g.Cover == null || (refresh && g.Cover.IsAutomatic)) && (userId == null || g.UserId == userId))
             .OrderBy(g => g.Id)
-            .Select(g => new { g.Id, g.UserId, g.Name, Console = g.Console != null ? g.Console.Name : null, HasCover = g.Cover != null })
+            .Select(g => new { g.Id, g.UserId, g.Name, ConsoleName = g.Console != null ? g.Console.Name : null, HasCover = g.Cover != null })
             .ToListAsync(cancellationToken);
-        var found = 0;
+        var stored = 0;
         foreach (var game in games)
         {
             // An automatic cover is only worth replacing with one of a preferred region.
-            if (await SearchAndStoreAsync(game.Id, game.UserId, game.Name, game.Console, preferredRegionOnly: game.HasCover, cancellationToken))
+            if (await SearchAndStoreAsync(game.Id, game.UserId, game.Name, game.ConsoleName, preferredRegionOnly: game.HasCover, cancellationToken))
             {
-                found++;
+                stored++;
             }
-            // Stays well below the sources' rate limits (IGDB: four requests per second).
             await Task.Delay(pauseBetweenGames, cancellationToken);
         }
-        logger.MissingCoversSearched(games.Count, found);
+        logger.CoversScraped(games.Count, stored);
         return true;
     }
 
-    private async Task<bool> SearchAndStoreAsync(int gameId, Guid userId, string title, string? console, bool preferredRegionOnly, CancellationToken cancellationToken)
+    private async Task<bool> SearchAndStoreAsync(int gameId, Guid userId, string title, string? consoleName, bool preferredRegionOnly, CancellationToken cancellationToken)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(options.CurrentValue.AutoSearchTimeout);
         FoundCover? found;
         try
         {
-            found = await scraper.FindCoverAsync(title, console, preferredRegionOnly, timeout.Token);
+            found = await scraper.FindCoverAsync(title, consoleName, preferredRegionOnly, timeout.Token);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {

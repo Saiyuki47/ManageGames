@@ -1,8 +1,8 @@
 namespace ManageGames.Models;
 
 /// <summary>
-/// Entities carrying automatic audit timestamps. Values are set centrally in
-/// <see cref="ManageGames.Data.AppDbContext.SaveChanges(bool)"/> — never by hand in services.
+/// Entities carrying automatic audit timestamps. <see cref="Data.AppDbContext.SaveChanges(bool)"/> sets them, so
+/// services never touch them; only SQL statements that bypass the change tracker set them themselves.
 /// </summary>
 public interface ITimestamped
 {

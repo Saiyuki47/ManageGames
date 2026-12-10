@@ -10,7 +10,7 @@ namespace ManageGames.Data;
 /// The app's data plus the ASP.NET Core Identity tables (AspNetUsers, AspNetRoles, ...) and the keys that
 /// encrypt the cookies, in PostgreSQL.
 /// </summary>
-public class AppDbContext(DbContextOptions<AppDbContext> options)
+public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
     : IdentityDbContext<AppUser, IdentityRole<Guid>, Guid>(options), IDataProtectionKeyContext
 {
     /// <summary>
@@ -25,7 +25,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<GameCover> GameCovers => Set<GameCover>();
     public DbSet<UserSession> UserSessions => Set<UserSession>();
 
-    // Shared by all instances of the app, so a cookie issued by one instance is accepted by the others.
+    /// <summary>Shared by all instances of the app, so a cookie issued by one instance is accepted by the others.</summary>
     public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
 
     protected override void OnModelCreating(ModelBuilder builder)
@@ -35,67 +35,82 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
         builder.HasCollation(NameCollation, locale: "und", provider: "icu", deterministic: true);
         builder.Entity<AppUser>().Property(u => u.UserName).UseCollation(NameCollation);
         builder.Entity<Company>().Property(c => c.Name).UseCollation(NameCollation);
-
-        builder.Entity<GameConsole>(e =>
-        {
-            e.Property(c => c.Name).UseCollation(NameCollation);
-            e.HasOne(c => c.Company)
-             .WithMany()
-             .HasForeignKey(c => c.CompanyId)
-             .OnDelete(DeleteBehavior.SetNull);
-        });
-
-        builder.Entity<Game>(e =>
-        {
-            e.Property(g => g.Name).UseCollation(NameCollation);
-            e.HasOne(g => g.Console)
-             .WithMany()
-             .HasForeignKey(g => g.ConsoleId)
-             .OnDelete(DeleteBehavior.SetNull);
-            // Deleting a user deletes their games along with them.
-            e.HasOne(g => g.User)
-             .WithMany()
-             .HasForeignKey(g => g.UserId)
-             .OnDelete(DeleteBehavior.Cascade);
-            // The game lists filter by owner and wishlist flag.
-            e.HasIndex(g => new { g.UserId, g.IsOnWishList });
-        });
-
+        ConfigureConsoles(builder);
+        ConfigureGames(builder);
         ConfigureCovers(builder);
+        ConfigureSessions(builder);
+        AddTimestampDefaults(builder);
+    }
 
-        builder.Entity<UserSession>(e =>
+    private static void ConfigureConsoles(ModelBuilder builder)
+    {
+        builder.Entity<GameConsole>(entity =>
         {
-            e.HasOne<AppUser>()
-             .WithMany()
-             .HasForeignKey(s => s.UserId)
-             .OnDelete(DeleteBehavior.Cascade);
-            e.HasIndex(s => s.UserId);
-            e.HasIndex(s => s.ExpiresAt);
+            entity.Property(c => c.Name).UseCollation(NameCollation);
+            entity.HasOne(c => c.Company)
+                .WithMany()
+                .HasForeignKey(c => c.CompanyId)
+                .OnDelete(DeleteBehavior.SetNull);
         });
+    }
 
-        // Every ITimestamped entity gets a DB-side default so rows inserted outside EF still receive a
-        // sensible timestamp.
+    private static void ConfigureGames(ModelBuilder builder)
+    {
+        builder.Entity<Game>(entity =>
+        {
+            entity.Property(g => g.Name).UseCollation(NameCollation);
+            entity.HasOne(g => g.Console)
+                .WithMany()
+                .HasForeignKey(g => g.ConsoleId)
+                .OnDelete(DeleteBehavior.SetNull);
+            // Deleting a user deletes their games along with them.
+            entity.HasOne(g => g.User)
+                .WithMany()
+                .HasForeignKey(g => g.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+            // The game lists filter by owner and wishlist flag.
+            entity.HasIndex(g => new { g.UserId, g.IsOnWishlist });
+        });
+    }
+
+    private static void ConfigureCovers(ModelBuilder builder)
+    {
+        builder.Entity<GameCover>(entity =>
+        {
+            // At most one cover per game; it goes away with the game.
+            entity.HasKey(c => c.GameId);
+            entity.HasOne(c => c.Game)
+                .WithOne(g => g.Cover)
+                .HasForeignKey<GameCover>(c => c.GameId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.Property(c => c.ContentType).HasMaxLength(50);
+            entity.Property(c => c.Source).HasMaxLength(50);
+        });
+    }
+
+    private static void ConfigureSessions(ModelBuilder builder)
+    {
+        builder.Entity<UserSession>(entity =>
+        {
+            entity.HasOne<AppUser>()
+                .WithMany()
+                .HasForeignKey(s => s.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasIndex(s => s.UserId);
+            entity.HasIndex(s => s.ExpiresAt);
+        });
+    }
+
+    // Every ITimestamped entity gets a DB-side default so rows inserted outside EF still receive a
+    // sensible timestamp.
+    private static void AddTimestampDefaults(ModelBuilder builder)
+    {
         foreach (var entityType in builder.Model.GetEntityTypes().Where(t => typeof(ITimestamped).IsAssignableFrom(t.ClrType)))
         {
             var entity = builder.Entity(entityType.ClrType);
             entity.Property(nameof(ITimestamped.CreatedAt)).HasDefaultValueSql("CURRENT_TIMESTAMP");
             entity.Property(nameof(ITimestamped.UpdatedAt)).HasDefaultValueSql("CURRENT_TIMESTAMP");
         }
-    }
-
-    private static void ConfigureCovers(ModelBuilder builder)
-    {
-        builder.Entity<GameCover>(e =>
-        {
-            // At most one cover per game; it goes away with the game.
-            e.HasKey(c => c.GameId);
-            e.HasOne(c => c.Game)
-             .WithOne(g => g.Cover)
-             .HasForeignKey<GameCover>(c => c.GameId)
-             .OnDelete(DeleteBehavior.Cascade);
-            e.Property(c => c.ContentType).HasMaxLength(50);
-            e.Property(c => c.Source).HasMaxLength(50);
-        });
     }
 
     // Override the most-derived overloads: the parameterless SaveChanges()/SaveChangesAsync()
