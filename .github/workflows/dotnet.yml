@@ -25,7 +25,7 @@ env:
   MIN_BRANCH_COVERAGE: 70
 
 # Actions are pinned to full commit SHAs, so a moved or compromised tag can't change what runs here;
-# Dependabot keeps the SHAs and the version comments up to date.
+# to update one, replace the SHA with the commit of the new release and adjust the version comment.
 jobs:
   build:
     name: Build, test, audit & migrations
