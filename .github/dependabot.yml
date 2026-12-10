@@ -6,6 +6,12 @@ updates:
     directory: "/"
     schedule:
       interval: weekly
+    ignore:
+      # The dotnet-ef tool stays on EF Core's major version, which follows the app's .NET version
+      # (EF Core 11 needs .NET 11). Dependabot holds the EF Core packages back on its own, but not the
+      # tool; raise it together with them when the app moves to the next .NET version.
+      - dependency-name: "dotnet-ef"
+        update-types: ["version-update:semver-major"]
     groups:
       # EF Core, Identity, the PostgreSQL provider, the test host and the dotnet-ef tool share one
       # version line.
@@ -28,6 +34,11 @@ updates:
         patterns:
           - "Meziantou.Analyzer"
           - "SonarAnalyzer.CSharp"
+      # SkiaSharp and its native Linux library must have the same version: updated one at a time,
+      # SkiaSharp refuses to load the native library and the cover thumbnails fail.
+      skiasharp:
+        patterns:
+          - "SkiaSharp*"
 
   # The PostgreSQL image of the local development database.
   - package-ecosystem: docker-compose
