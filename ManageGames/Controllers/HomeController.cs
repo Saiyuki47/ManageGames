@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using ManageGames.ViewModels;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
 
 namespace ManageGames.Controllers;
@@ -27,14 +28,16 @@ public sealed class HomeController : Controller
 
     /// <summary>
     /// Friendly page for error status codes without a body (404 and the like), re-executed by the status code
-    /// pages middleware with the original method, hence the ignored antiforgery token.
+    /// pages middleware with the original method, hence the ignored antiforgery token. The code comes from the
+    /// middleware, not from model binding: that reads the original request's form too, and binds nothing at all
+    /// when the form is what went wrong, e.g. a broken or too large one.
     /// </summary>
     [AllowPendingPasswordChange]
     [IgnoreAntiforgeryToken]
     [SuppressMessage("Security", "S4502", Justification = "Read-only error page.")]
-    public IActionResult HttpStatus(int code)
+    public IActionResult HttpStatus()
     {
-        return View(code);
+        return View(HttpContext.Features.Get<IStatusCodeReExecuteFeature>()?.OriginalStatusCode ?? Response.StatusCode);
     }
 
     /// <summary>

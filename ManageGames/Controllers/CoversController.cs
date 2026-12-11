@@ -104,6 +104,7 @@ public sealed class CoversController(GameService games, CoverService covers, Cov
 
     [HttpPost]
     [EnableRateLimiting(RateLimitPolicies.Covers)]
+    [RejectLargeRequests(UploadRequestLimit)]
     [RequestSizeLimit(UploadRequestLimit)]
     [RequestFormLimits(MultipartBodyLengthLimit = UploadRequestLimit)]
     public async Task<IActionResult> Upload(int id, IFormFile? file, CancellationToken cancellationToken)

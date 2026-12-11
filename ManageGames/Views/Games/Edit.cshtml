@@ -63,7 +63,8 @@
 
                 <form asp-controller="Covers" asp-action="Upload" asp-route-id="@Model.Id" method="post" enctype="multipart/form-data" class="cover-upload">
                     <label for="cover-file" class="visually-hidden">Image file</label>
-                    <input type="file" id="cover-file" name="file" accept="@CoverImage.AcceptedTypes" required />
+                    <input type="file" id="cover-file" name="file" accept="@CoverImage.AcceptedTypes" required
+                           data-max-bytes="@CoverImage.MaxBytes" data-too-large="Please choose an image of at most @CoverImage.MaxMegabytes MB." />
                     <button type="submit">Upload</button>
                 </form>
 

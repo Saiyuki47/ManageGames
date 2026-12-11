@@ -213,7 +213,7 @@ if (!app.Environment.IsDevelopment())
 
 // After the exception handler, so the error page gets the headers too.
 app.UseSecurityHeaders();
-app.UseStatusCodePagesWithReExecute("/Home/HttpStatus", "?code={0}");
+app.UseStatusCodePagesWithReExecute("/Home/HttpStatus");
 app.UseHttpsRedirection();
 app.UseStaticFiles();
 

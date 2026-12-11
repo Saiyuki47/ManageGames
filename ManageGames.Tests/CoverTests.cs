@@ -301,6 +301,28 @@ public sealed class CoverTests(CoverFactory factory) : IClassFixture<CoverFactor
     }
 
     [Fact]
+    public async Task Upload_RefusesFilesOverTheLimit_WithAnExplanation()
+    {
+        var browser = await factory.SignInAsync(await factory.CreateUserAsync());
+        var gameId = await AddGameWithoutCoverAsync(browser);
+        var editPage = $"/Games/Edit/{gameId}";
+
+        // Just over the limit: the request is small enough to be read, and the app explains.
+        byte[] justOver = [.. TestImages.Png, .. new byte[CoverImage.MaxBytes + 1 - TestImages.Png.Length]];
+        Browser.AssertRedirect(await browser.UploadFileAsync(editPage, $"/Covers/Upload/{gameId}", justOver, "big.png"), editPage);
+        Assert.Contains($"at most {CoverImage.MaxMegabytes} MB", await browser.GetPageAsync(editPage));
+
+        // Far over it: refused before anything reads it.
+        var huge = await browser.UploadFileAsync(editPage, $"/Covers/Upload/{gameId}", new byte[3 * CoverImage.MaxBytes], "huge.png");
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, huge.StatusCode);
+        Assert.Contains("File too large", await huge.Content.ReadAsStringAsync());
+
+        Assert.Null(Cover(gameId));
+        // The browser checks the size before uploading.
+        Assert.Contains($"data-max-bytes=\"{CoverImage.MaxBytes}\"", await browser.GetPageAsync(editPage));
+    }
+
+    [Fact]
     public async Task Upload_ReplacesAnExistingCover()
     {
         var browser = await factory.SignInAsync(await factory.CreateUserAsync());
