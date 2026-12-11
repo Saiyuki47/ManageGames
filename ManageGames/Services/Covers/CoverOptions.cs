@@ -30,6 +30,12 @@ public sealed class CoverOptions
 
     /// <summary>How long adding a game may wait for its cover; after that the game is saved without one.</summary>
     public TimeSpan AutoSearchTimeout { get; set; } = TimeSpan.FromSeconds(15);
+
+    /// <summary>
+    /// How long downloading one image may take, reading its data included, so a source that stops sending can't
+    /// hold up the others (HttpClient's own timeout ends with the response headers).
+    /// </summary>
+    public TimeSpan DownloadTimeout { get; set; } = TimeSpan.FromSeconds(15);
 }
 
 /// <summary>A Twitch application (https://dev.twitch.tv/console), which IGDB uses for its API access.</summary>

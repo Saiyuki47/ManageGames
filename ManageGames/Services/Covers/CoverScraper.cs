@@ -152,10 +152,14 @@ public sealed class CoverScraper(
 
     private async Task<CoverImage?> DownloadCoreAsync(Uri url, Uri requestUrl, CancellationToken cancellationToken)
     {
+        // Covers the whole download, reading the data included: the response headers alone don't show that a
+        // server stopped sending halfway through.
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(options.CurrentValue.DownloadTimeout);
         try
         {
             using var client = httpClientFactory.CreateClient(CoverHttpClients.Images);
-            using var response = await client.GetAsync(requestUrl, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+            using var response = await client.GetAsync(requestUrl, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
             if (!response.IsSuccessStatusCode)
             {
                 logger.CoverDownloadFailed(url, $"HTTP {(int)response.StatusCode}");
@@ -167,8 +171,8 @@ public sealed class CoverScraper(
                 return null;
             }
 
-            await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
-            var data = await ReadAtMostAsync(stream, CoverImage.MaxBytes, cancellationToken);
+            await using var stream = await response.Content.ReadAsStreamAsync(timeout.Token);
+            var data = await ReadAtMostAsync(stream, CoverImage.MaxBytes, timeout.Token);
             var image = data == null ? null : CoverImage.FromBytes(data);
             if (image == null)
             {
@@ -176,12 +180,14 @@ public sealed class CoverScraper(
             }
             return image;
         }
-        catch (HttpRequestException exception)
+        // A connection that breaks off while the data is read ends in an IOException (HttpIOException), not an
+        // HttpRequestException.
+        catch (Exception exception) when (exception is HttpRequestException or IOException)
         {
             logger.CoverDownloadFailed(url, exception.Message);
             return null;
         }
-        catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
             logger.CoverDownloadFailed(url, "the server took too long to answer");
             return null;

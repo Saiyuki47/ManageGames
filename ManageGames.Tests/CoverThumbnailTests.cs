@@ -53,7 +53,26 @@ public sealed class CoverThumbnailTests
         // The limit itself, with a small image: 20 × 20 = 400 pixels.
         Assert.Null(CoverThumbnail.Create(TestImages.Create(20, 20), maxPixels: 399));
         Assert.NotNull(CoverThumbnail.Create(TestImages.Create(20, 20), maxPixels: 400));
-        Assert.Equal(40_000_000, CoverThumbnail.MaxPixels);
+        Assert.Equal(16_000_000, CoverThumbnail.MaxPixels);
+    }
+
+    [Fact]
+    public void Create_CountsThePixelsOfTheReducedDecode()
+    {
+        // 2.56 million pixels: a JPEG decodes at a quarter of the size or less, a PNG only at full size.
+        Assert.NotNull(CoverThumbnail.Create(TestImages.Create(1600, 1600, SKEncodedImageFormat.Jpeg), maxPixels: 1_000_000));
+        Assert.Null(CoverThumbnail.Create(TestImages.Create(1600, 1600), maxPixels: 1_000_000));
+    }
+
+    [Fact]
+    public async Task CreateAsync_ConvertsLikeCreate_EvenWithManyAtOnce()
+    {
+        var cover = TestImages.Create(600, 900);
+
+        var thumbnails = await Task.WhenAll(Enumerable.Range(0, 6).Select(_ =>
+            Task.Run(() => CoverThumbnail.CreateAsync(cover, TestContext.Current.CancellationToken))));
+
+        Assert.All(thumbnails, thumbnail => Assert.Equal(CoverThumbnail.Create(cover), thumbnail));
     }
 
     private static (int Width, int Height) Size(byte[] image)

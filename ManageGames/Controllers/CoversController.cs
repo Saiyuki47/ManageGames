@@ -5,6 +5,7 @@ using ManageGames.Services.Covers;
 using ManageGames.ViewModels;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Net.Http.Headers;
 
 namespace ManageGames.Controllers;
@@ -14,7 +15,7 @@ namespace ManageGames.Controllers;
 /// and removing it.
 /// </summary>
 [Authorize]
-public sealed class CoversController(GameService games, CoverService covers, CoverScraper scraper) : Controller
+public sealed class CoversController(GameService games, CoverService covers, CoverScraper scraper, CoverPreviewCache previews) : Controller
 {
     // The multipart request around the file is a little larger than the file itself.
     private const int UploadRequestLimit = CoverImage.MaxBytes + (64 * 1024);
@@ -53,6 +54,7 @@ public sealed class CoversController(GameService games, CoverService covers, Cov
 
     /// <summary>Searches all cover sources and shows the results to pick from.</summary>
     [HttpGet]
+    [EnableRateLimiting(RateLimitPolicies.Covers)]
     public async Task<IActionResult> Edit(int id, string? query, CancellationToken cancellationToken)
     {
         var game = await games.GetGameAsync(id, User.GetUserId(), cancellationToken);
@@ -62,12 +64,14 @@ public sealed class CoversController(GameService games, CoverService covers, Cov
         }
 
         var consoleName = game.Console?.Name;
+        // At most as long as a game name may be, like the search field.
+        var search = query?.Trim() ?? string.Empty;
         var model = new CoverPickerViewModel
         {
             GameId = game.Id,
             GameName = game.Name,
             ConsoleName = consoleName,
-            Query = string.IsNullOrWhiteSpace(query) ? game.Name : query.Trim(),
+            Query = search.Length == 0 ? game.Name : search[..Math.Min(search.Length, FieldLimits.NameMaxLength)],
             HasProviders = scraper.GetActiveProviders().Count > 0,
         };
         if (model.HasProviders)
@@ -80,6 +84,7 @@ public sealed class CoversController(GameService games, CoverService covers, Cov
     }
 
     [HttpPost]
+    [EnableRateLimiting(RateLimitPolicies.Covers)]
     public async Task<IActionResult> Choose(int id, string? provider, string? imageUrl, CancellationToken cancellationToken)
     {
         switch (await covers.ChooseCoverAsync(id, User.GetUserId(), provider, imageUrl, cancellationToken))
@@ -98,6 +103,7 @@ public sealed class CoversController(GameService games, CoverService covers, Cov
     }
 
     [HttpPost]
+    [EnableRateLimiting(RateLimitPolicies.Covers)]
     [RequestSizeLimit(UploadRequestLimit)]
     [RequestFormLimits(MultipartBodyLengthLimit = UploadRequestLimit)]
     public async Task<IActionResult> Upload(int id, IFormFile? file, CancellationToken cancellationToken)
@@ -131,9 +137,11 @@ public sealed class CoversController(GameService games, CoverService covers, Cov
 
     /// <summary>
     /// Passes a search result's preview image through, so the browser only ever talks to this app (the content
-    /// security policy allows no other image sources). Only fetches images of the active cover sources.
+    /// security policy allows no other image sources). Only fetches images of the active cover sources, each only
+    /// once in a while (<see cref="CoverPreviewCache"/>).
     /// </summary>
     [HttpGet]
+    [EnableRateLimiting(RateLimitPolicies.CoverPreviews)]
     public async Task<IActionResult> Preview(string? url, CancellationToken cancellationToken)
     {
         if (!Uri.TryCreate(url, UriKind.Absolute, out var address) || !scraper.IsKnownImage(address))
@@ -141,7 +149,7 @@ public sealed class CoversController(GameService games, CoverService covers, Cov
             return BadRequest();
         }
 
-        var image = await scraper.DownloadAsync(address, cancellationToken);
+        var image = await previews.GetAsync(address, cancellationToken);
         if (image == null)
         {
             return NotFound();

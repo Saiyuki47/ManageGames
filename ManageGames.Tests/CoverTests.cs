@@ -1,7 +1,9 @@
 using System.Net;
 using ManageGames.Models;
 using ManageGames.Services;
+using ManageGames.Services.Covers;
 using ManageGames.Tests.Infrastructure;
+using ManageGames.ViewModels;
 using Microsoft.EntityFrameworkCore;
 
 namespace ManageGames.Tests;
@@ -83,6 +85,44 @@ public sealed class CoverTests(CoverFactory factory) : IClassFixture<CoverFactor
         Browser.AssertRedirect(await browser.AddGameAsync(name), "/Games");
 
         Assert.Null(Cover(factory.GameId(name)));
+    }
+
+    [Fact]
+    public async Task AddGame_StillSavesTheGame_WhenTheImageDownloadBreaksOff()
+    {
+        var browser = await factory.SignInAsync(await factory.CreateUserAsync());
+        var name = ManageGamesFactory.Unique("Interrupted");
+        Provider.Returns(name, Provider.Candidate(name));
+        var previous = factory.Web.Respond;
+        factory.Web.Respond = _ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new BrokenStream(TestImages.Png)) };
+        try
+        {
+            Browser.AssertRedirect(await browser.AddGameAsync(name), "/Games");
+        }
+        finally
+        {
+            factory.Web.Respond = previous;
+        }
+
+        Assert.Null(Cover(factory.GameId(name)));
+    }
+
+    [Fact]
+    public async Task AutomaticSearch_NeverReplacesAChosenOrUploadedCover()
+    {
+        var user = await factory.CreateUserAsync();
+        var browser = await factory.SignInAsync(user);
+        var gameId = await AddGameWithoutCoverAsync(browser);
+        await browser.UploadFileAsync($"/Games/Edit/{gameId}", $"/Covers/Upload/{gameId}", TestImages.Jpeg, "mine.jpg");
+        var uploaded = Cover(gameId)!;
+
+        // Like a search that was still running when the user uploaded their cover.
+        var stored = await factory.WithServiceAsync<CoverService, bool>(s =>
+            s.SetCoverAsync(gameId, factory.UserId(user.Username), CoverImage.FromBytes(TestImages.Png)!, Provider.Name, isAutomatic: true));
+
+        Assert.False(stored);
+        var cover = Cover(gameId)!;
+        Assert.Equal((uploaded.Version, GameCover.UploadSource, false), (cover.Version, cover.Source, cover.IsAutomatic));
     }
 
     [Fact]
@@ -357,11 +397,12 @@ public sealed class CoverTests(CoverFactory factory) : IClassFixture<CoverFactor
     public async Task Preview_AnswersNotFound_WhenTheImageIsGone()
     {
         var browser = await factory.SignInAsync(await factory.CreateUserAsync());
+        var url = $"/Covers/Preview?url={Uri.EscapeDataString($"https://{Provider.ImageHost}/gone.png")}";
         var previous = factory.Web.Respond;
         factory.Web.Respond = _ => FakeWeb.Status(HttpStatusCode.NotFound);
         try
         {
-            var preview = await browser.GetAsync($"/Covers/Preview?url={Uri.EscapeDataString($"https://{Provider.ImageHost}/gone.png")}");
+            var preview = await browser.GetAsync(url);
 
             Assert.Equal(HttpStatusCode.NotFound, preview.StatusCode);
         }
@@ -369,6 +410,39 @@ public sealed class CoverTests(CoverFactory factory) : IClassFixture<CoverFactor
         {
             factory.Web.Respond = previous;
         }
+
+        // Failures aren't remembered: once the source has the image again, it is shown.
+        Assert.Equal(HttpStatusCode.OK, (await browser.GetAsync(url)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Preview_FetchesEachImageOnlyOnce()
+    {
+        var browser = await factory.SignInAsync(await factory.CreateUserAsync());
+        var otherBrowser = await factory.SignInAsync(await factory.CreateUserAsync());
+        var image = $"https://{Provider.ImageHost}/thumb/{ManageGamesFactory.Unique("cached")}.png";
+        var url = $"/Covers/Preview?url={Uri.EscapeDataString(image)}";
+
+        var first = await browser.GetAsync(url);
+        var again = await browser.GetAsync(url);
+        var other = await otherBrowser.GetAsync(url);
+
+        Assert.All([first, again, other], response => Assert.Equal(HttpStatusCode.OK, response.StatusCode));
+        Assert.Equal(TestImages.Png, await other.Content.ReadAsByteArrayAsync());
+        Assert.Single(factory.Web.Requests, r => r.Url.AbsoluteUri == image);
+    }
+
+    [Fact]
+    public async Task CoverPicker_ShortensOverlongSearches()
+    {
+        var browser = await factory.SignInAsync(await factory.CreateUserAsync());
+        var gameId = await AddGameWithoutCoverAsync(browser);
+        var query = ManageGamesFactory.Unique("Long") + new string('x', 300);
+
+        Assert.Equal(HttpStatusCode.OK, (await browser.GetAsync($"/Covers/Edit/{gameId}?query={query}")).StatusCode);
+
+        Assert.Contains(query[..FieldLimits.NameMaxLength], Provider.Searches);
+        Assert.DoesNotContain(query, Provider.Searches);
     }
 
     [Fact]

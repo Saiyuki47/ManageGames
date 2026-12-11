@@ -68,14 +68,15 @@ public sealed class CoverService(
 
     /// <summary>
     /// Stores or replaces the cover, with its thumbnail. <paramref name="isAutomatic"/> marks covers the automatic
-    /// search picked, which <c>scrape-covers --refresh</c> may replace. Returns false when the game doesn't exist
-    /// or belongs to someone else.
+    /// search picked, which <c>scrape-covers --refresh</c> may replace; an automatic cover never replaces one the
+    /// user chose or uploaded, even one stored while the search was running. Returns false when nothing was stored:
+    /// the game doesn't exist, belongs to someone else or, for an automatic cover, already has a chosen one.
     /// </summary>
     public async Task<bool> SetCoverAsync(int gameId, Guid userId, CoverImage image, string source, bool isAutomatic, CancellationToken cancellationToken = default)
     {
-        var thumbnail = CoverThumbnail.Create(image.Data) ?? [];
+        var thumbnail = await CoverThumbnail.CreateAsync(image.Data, cancellationToken) ?? [];
         // One statement that inserts or replaces, so two quick clicks on two covers can't collide; the
-        // SELECT only yields a row for the owner's own game.
+        // SELECT only yields a row for the owner's own game, and the WHERE of the update keeps chosen covers.
         var rows = await db.Database.ExecuteSqlInterpolatedAsync($"""
             INSERT INTO "GameCovers" ("GameId", "Version", "ContentType", "Data", "Thumbnail", "Source", "IsAutomatic", "CreatedAt", "UpdatedAt")
             SELECT "Id", {Guid.NewGuid()}, {image.ContentType}, {image.Data}, {thumbnail}, {source}, {isAutomatic}, now(), now()
@@ -89,6 +90,7 @@ public sealed class CoverService(
                 "Source" = excluded."Source",
                 "IsAutomatic" = excluded."IsAutomatic",
                 "UpdatedAt" = excluded."UpdatedAt"
+            WHERE NOT excluded."IsAutomatic" OR "GameCovers"."IsAutomatic"
             """, cancellationToken);
         return rows > 0;
     }
@@ -119,7 +121,7 @@ public sealed class CoverService(
 
             foreach (var cover in batch)
             {
-                var thumbnail = CoverThumbnail.Create(cover.Data) ?? [];
+                var thumbnail = await CoverThumbnail.CreateAsync(cover.Data, cancellationToken) ?? [];
                 // Only if the cover wasn't replaced meanwhile (a replaced one has its thumbnail already). An image
                 // that can't be scaled down gets an empty one, so it isn't tried again at every start.
                 created += await db.GameCovers

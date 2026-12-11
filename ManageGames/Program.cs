@@ -144,13 +144,19 @@ builder.Services.AddRateLimiter(options =>
             .RateLimited(httpContext.Request.Path.ToString(), httpContext.Connection.RemoteIpAddress?.ToString());
         httpContext.Response.ContentType = "text/plain; charset=utf-8";
         return new ValueTask(httpContext.Response.WriteAsync(
-            "Too many attempts. Please wait a minute and try again.", cancellationToken));
+            "Too many requests. Please wait a minute and try again.", cancellationToken));
     };
     options.AddPolicy(RateLimitPolicies.Login, httpContext => FixedWindowPerMinute(
-        httpContext, "RateLimiting:LoginPermitLimit", httpContext.Connection.RemoteIpAddress?.ToString()));
+        httpContext, "RateLimiting:LoginPermitLimit", 10, httpContext.Connection.RemoteIpAddress?.ToString()));
     // Per user, so a hijacked session can't guess the current password to take over the account.
     options.AddPolicy(RateLimitPolicies.PasswordChange, httpContext => FixedWindowPerMinute(
-        httpContext, "RateLimiting:PasswordChangePermitLimit", httpContext.User.FindFirstValue(ClaimTypes.NameIdentifier)));
+        httpContext, "RateLimiting:PasswordChangePermitLimit", 10, httpContext.User.FindFirstValue(ClaimTypes.NameIdentifier)));
+    // Per user, so nobody can make the app flood the cover sources (which could block its access there) or
+    // keep it busy converting images.
+    options.AddPolicy(RateLimitPolicies.Covers, httpContext => FixedWindowPerMinute(
+        httpContext, "RateLimiting:CoverPermitLimit", 30, httpContext.User.FindFirstValue(ClaimTypes.NameIdentifier)));
+    options.AddPolicy(RateLimitPolicies.CoverPreviews, httpContext => FixedWindowPerMinute(
+        httpContext, "RateLimiting:CoverPreviewPermitLimit", 600, httpContext.User.FindFirstValue(ClaimTypes.NameIdentifier)));
 });
 
 // One year, as recommended once HTTPS works reliably (only sent outside of Development and localhost).
@@ -217,10 +223,10 @@ app.MapDefaultControllerRoute();
 await app.RunAsync();
 
 // A fixed window of one minute per client IP or user; the configuration can change the number of requests
-// it lets through (10 by default).
-static RateLimitPartition<string> FixedWindowPerMinute(HttpContext httpContext, string permitLimitKey, string? partitionKey)
+// it lets through.
+static RateLimitPartition<string> FixedWindowPerMinute(HttpContext httpContext, string permitLimitKey, int defaultPermitLimit, string? partitionKey)
 {
-    var permitLimit = httpContext.RequestServices.GetRequiredService<IConfiguration>().GetValue(permitLimitKey, 10);
+    var permitLimit = httpContext.RequestServices.GetRequiredService<IConfiguration>().GetValue(permitLimitKey, defaultPermitLimit);
     return RateLimitPartition.GetFixedWindowLimiter(
         partitionKey ?? "unknown",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = permitLimit, Window = TimeSpan.FromMinutes(1) });

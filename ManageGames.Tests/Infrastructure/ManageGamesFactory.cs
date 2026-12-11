@@ -34,6 +34,10 @@ public class ManageGamesFactory : WebApplicationFactory<Program>, IAsyncLifetime
 
     protected virtual int PasswordChangePermitLimit => 10_000;
 
+    protected virtual int CoverPermitLimit => 10_000;
+
+    protected virtual int CoverPreviewPermitLimit => 10_000;
+
     /// <summary>Keeps the cookie keys in memory; false uses the app's own key storage in the database.</summary>
     protected virtual bool UseEphemeralKeys => true;
 
@@ -62,6 +66,8 @@ public class ManageGamesFactory : WebApplicationFactory<Program>, IAsyncLifetime
             ["Seed:AdminPassword"] = SeedAdminPassword ?? string.Empty,
             ["RateLimiting:LoginPermitLimit"] = LoginPermitLimit.ToString(CultureInfo.InvariantCulture),
             ["RateLimiting:PasswordChangePermitLimit"] = PasswordChangePermitLimit.ToString(CultureInfo.InvariantCulture),
+            ["RateLimiting:CoverPermitLimit"] = CoverPermitLimit.ToString(CultureInfo.InvariantCulture),
+            ["RateLimiting:CoverPreviewPermitLimit"] = CoverPreviewPermitLimit.ToString(CultureInfo.InvariantCulture),
             // Never the developer's own cover credentials from the user secrets: the tests must not reach the internet.
             ["Covers:ScreenScraper:DevId"] = string.Empty,
             ["Covers:ScreenScraper:DevPassword"] = string.Empty,
