@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace ManageGames.Tests.Infrastructure;
 
@@ -26,6 +27,12 @@ public class ManageGamesFactory : WebApplicationFactory<Program>, IAsyncLifetime
 
     /// <summary>The database of this factory's app; dropped when the factory is disposed.</summary>
     public string ConnectionString { get; private set; } = string.Empty;
+
+    /// <summary>The app's warnings and errors.</summary>
+    public CapturingLoggerProvider Logs { get; } = new();
+
+    /// <summary>What the app printed for the operator, such as one-time passwords.</summary>
+    public CapturingOperatorConsole ConsoleOutput { get; } = new();
 
     /// <summary>Password of the seeded admin; null lets the app generate a one-time password.</summary>
     protected virtual string? SeedAdminPassword => AdminPassword;
@@ -75,6 +82,11 @@ public class ManageGamesFactory : WebApplicationFactory<Program>, IAsyncLifetime
             ["Covers:Igdb:ClientSecret"] = string.Empty,
             ["Covers:SteamGridDb:ApiKey"] = string.Empty,
         }));
+        builder.ConfigureTestServices(services =>
+        {
+            services.AddSingleton<ILoggerProvider>(Logs);
+            services.AddSingleton<IOperatorConsole>(ConsoleOutput);
+        });
         if (UseEphemeralKeys)
         {
             // Keep the keys that encrypt the auth cookie in memory instead of the database.

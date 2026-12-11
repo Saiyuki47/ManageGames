@@ -72,14 +72,14 @@ public sealed class GamesController(GameService games, ConsoleService consoles, 
         }
 
         var userId = User.GetUserId();
-        var before = await games.GetGameAsync(id, userId, cancellationToken);
-        if (before == null || !await games.UpdateGameAsync(id, userId, form.Name, form.Copies, form.ConsoleId, form.IsOnWishlist, cancellationToken))
+        var update = await games.UpdateGameAsync(id, userId, form.Name, form.Copies, form.ConsoleId, form.IsOnWishlist, cancellationToken);
+        if (update == null)
         {
             return NotFound();
         }
 
         // A corrected title or console may find the cover the first search missed.
-        if (!string.Equals(before.Name, form.Name.Trim(), StringComparison.Ordinal) || before.ConsoleId != form.ConsoleId)
+        if (update.TitleOrConsoleChanged)
         {
             await covers.FindMissingCoverAsync(id, userId, cancellationToken);
         }

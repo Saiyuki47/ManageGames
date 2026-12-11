@@ -1,7 +1,9 @@
 using System.Security.Claims;
 using System.Security.Cryptography.X509Certificates;
 using System.Threading.RateLimiting;
+using ManageGames;
 using ManageGames.Auth;
+using ManageGames.Controllers;
 using ManageGames.Data;
 using ManageGames.Models;
 using ManageGames.Services;
@@ -12,6 +14,15 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+
+// `dotnet ManageGames.dll <command>` runs a maintenance command instead of the web server (see AdminCommand and
+// the end of the startup below). A misspelled one must not start the web server.
+if (!AdminCommand.TryParse(args, out var command))
+{
+    await Console.Error.WriteLineAsync(AdminCommand.Usage);
+    Environment.ExitCode = 2;
+    return;
+}
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -70,6 +81,7 @@ builder.Services.AddScoped<UserService>();
 builder.Services.AddScoped<AccountService>();
 builder.Services.AddScoped<SessionService>();
 builder.Services.AddScoped<AuthCookieEvents>();
+builder.Services.AddSingleton<IOperatorConsole, OperatorConsole>();
 
 // Cover images from ScreenScraper, IGDB and SteamGridDB, for the sources whose credentials are configured
 // (see the README).
@@ -166,34 +178,29 @@ var app = builder.Build();
 
 // Apply pending migrations: on the first run they create the database, the tables and the starting
 // data (consoles and their makers). EF Core locks the database meanwhile, so several instances can
-// start at once. Then create the admin role and, on an empty database, the first admin.
+// start at once. Then bring the stored usernames up to date and create the admin role and, on an empty
+// database, the first admin (under a lock of its own).
 await using (var scope = app.Services.CreateAsyncScope())
 {
     await scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.MigrateAsync();
     var users = scope.ServiceProvider.GetRequiredService<UserService>();
-    await users.EnsureInitialAdminAsync(app.Configuration["Seed:AdminUsername"], app.Configuration["Seed:AdminPassword"]);
+    await users.InitializeAsync(app.Configuration["Seed:AdminUsername"], app.Configuration["Seed:AdminPassword"]);
     var covers = scope.ServiceProvider.GetRequiredService<CoverService>();
     await covers.CreateMissingThumbnailsAsync();
 
-    // `dotnet ManageGames.dll reset-password <username>`: prints a one-time password for the account and
-    // exits, for when nobody can log in anymore.
-    if (args is ["reset-password", var username])
+    switch (command)
     {
-        Environment.ExitCode = await users.ResetToOneTimePasswordAsync(username) == null ? 1 : 0;
-        return;
-    }
-
-    // `dotnet ManageGames.dll scrape-covers [--refresh] [username]`: searches covers for all games (of one user)
-    // that have none yet, e.g. the ones added before the cover search existed, and exits. --refresh also swaps
-    // automatically found covers for ones of the preferred regions (Covers:Regions) where a source has them.
-    if (args is ["scrape-covers", .. var scrapeArgs])
-    {
-        const string RefreshOption = "--refresh";
-        var refresh = scrapeArgs.Contains(RefreshOption, StringComparer.Ordinal);
-        var usernames = scrapeArgs.Where(arg => arg != RefreshOption).ToList();
-        Environment.ExitCode = usernames.Count <= 1
-            && await covers.ScrapeCoversAsync(usernames.SingleOrDefault(), refresh, CoverService.PauseBetweenGames) ? 0 : 1;
-        return;
+        // `reset-password <username>`: prints a one-time password for the account and exits, for when nobody
+        // can log in anymore.
+        case { Kind: AdminCommandKind.ResetPassword, Username: { } username }:
+            Environment.ExitCode = await users.ResetToOneTimePasswordAsync(username) == null ? 1 : 0;
+            return;
+        // `scrape-covers [--refresh] [username]`: searches covers for all games (of one user) that have none yet,
+        // e.g. the ones added before the cover search existed, and exits. --refresh also swaps automatically
+        // found covers for ones of the preferred regions (Covers:Regions) where a source has them.
+        case { Kind: AdminCommandKind.ScrapeCovers }:
+            Environment.ExitCode = await covers.ScrapeCoversAsync(command.Username, command.Refresh, CoverService.PauseBetweenGames) ? 0 : 1;
+            return;
     }
 }
 

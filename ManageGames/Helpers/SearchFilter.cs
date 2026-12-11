@@ -1,6 +1,9 @@
 namespace ManageGames.Helpers;
 
-/// <summary>The search of the list pages (games, wishlist, consoles, companies): a substring filter that ignores case and spaces.</summary>
+/// <summary>
+/// The search of the list pages (games, wishlist, consoles, companies): a substring filter that ignores case and
+/// spaces (<see cref="CompactText"/>).
+/// </summary>
 public static class SearchFilter
 {
     /// <summary>
@@ -14,12 +17,7 @@ public static class SearchFilter
             return items.ToList();
         }
 
-        var normalizedTerm = Normalize(term);
-        return items.Where(item => Normalize(selector(item)).Contains(normalizedTerm, StringComparison.Ordinal)).ToList();
-    }
-
-    private static string Normalize(string? value)
-    {
-        return (value ?? string.Empty).ToLowerInvariant().Replace(" ", string.Empty, StringComparison.Ordinal);
+        var normalizedTerm = CompactText.Normalize(term);
+        return items.Where(item => CompactText.Normalize(selector(item)).Contains(normalizedTerm, StringComparison.Ordinal)).ToList();
     }
 }

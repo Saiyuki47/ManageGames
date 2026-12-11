@@ -15,7 +15,7 @@
             <th>Username</th>
             <th>Role</th>
             <th>Password</th>
-            <th>Created</th>
+            <th>Created (UTC)</th>
             <th><span class="visually-hidden">Actions</span></th>
         </tr>
     </thead>
@@ -27,7 +27,8 @@
                 <td>@user.UserName @(isSelf ? "(you)" : "")</td>
                 <td>@(user.IsAdmin ? "Admin" : "User")</td>
                 <td>@(user.MustChangePassword ? "Must be changed" : "Chosen by the user")</td>
-                <td>@user.CreatedAt.ToLocalTime().ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)</td>
+                @* The server's time zone says nothing about the reader's, so the date is shown in UTC. *@
+                <td><time datetime="@user.CreatedAt.ToString("O", CultureInfo.InvariantCulture)">@user.CreatedAt.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)</time></td>
                 <td>
                     @if (!isSelf)
                     {

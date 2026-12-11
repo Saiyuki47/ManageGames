@@ -1,3 +1,4 @@
+using ManageGames.Helpers;
 using ManageGames.Models;
 using Microsoft.AspNetCore.Identity;
 
@@ -50,18 +51,20 @@ public sealed class CommonPasswordValidator : IPasswordValidator<AppUser>
         var lower = password.ToLowerInvariant();
         var letters = new string(lower.Where(char.IsLetter).ToArray());
 
-        return ContainsContextWord(lower, username)
+        return ContainsContextWord(password, username)
             || IsRepetition(lower)
             || IsRepetition(letters)
             || IsSequence(lower)
             || (letters.Length > 0 && (CommonWords.Contains(letters) || CommonWords.Any(w => IsRepetitionOf(letters, w))));
     }
 
+    // Compared like usernames are (CompactText), so "Max Power" is found in "maxpower2024!" too.
     private static bool ContainsContextWord(string password, string? username)
     {
-        var name = username?.ToLowerInvariant().Replace(" ", string.Empty, StringComparison.Ordinal);
-        return password.Contains("managegames", StringComparison.Ordinal)
-            || (name is { Length: >= 3 } && password.Contains(name, StringComparison.Ordinal));
+        var compact = CompactText.Normalize(password);
+        var name = CompactText.Normalize(username);
+        return compact.Contains("managegames", StringComparison.Ordinal)
+            || (name.Length >= 3 && compact.Contains(name, StringComparison.Ordinal));
     }
 
     // True when the whole value is one shorter unit repeated, e.g. "abcabcabc".

@@ -37,19 +37,25 @@ public sealed class AccountController(AccountService accounts, IAntiforgery anti
             return BadRequest();
         }
 
-        var username = form.Username ?? string.Empty;
         var remoteIp = HttpContext.Connection.RemoteIpAddress?.ToString();
-        switch (await accounts.PasswordSignInAsync(form.Username, form.Password))
+        var (result, username) = await accounts.PasswordSignInAsync(form.Username, form.Password);
+        if (username == null)
         {
-            case LoginResult.Succeeded:
-                logger.LoginSucceeded(username, remoteIp);
-                return RedirectAfterLogin(form.ReturnUrl);
-            case LoginResult.LockedOut:
-                logger.LoginLockedOut(username, remoteIp);
-                break;
-            default:
-                logger.LoginFailed(username, remoteIp);
-                break;
+            // What was typed isn't logged: it may well be a password typed into the wrong field.
+            logger.LoginFailedForUnknownUser(remoteIp);
+        }
+        else if (result == LoginResult.Succeeded)
+        {
+            logger.LoginSucceeded(username, remoteIp);
+            return RedirectAfterLogin(form.ReturnUrl);
+        }
+        else if (result == LoginResult.LockedOut)
+        {
+            logger.LoginLockedOut(username, remoteIp);
+        }
+        else
+        {
+            logger.LoginFailed(username, remoteIp);
         }
 
         // Redirect instead of rendering the page, so reloading it doesn't resend the password.
