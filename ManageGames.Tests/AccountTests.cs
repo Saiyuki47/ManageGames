@@ -96,6 +96,28 @@ public sealed class AccountTests(ManageGamesFactory factory) : IClassFixture<Man
         Assert.Contains("at least one visible character", await response.Content.ReadAsStringAsync(), StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task CreateUser_RejectsControlCharacters_InTheFormAndForTheInitialAdmin()
+    {
+        var admin = await factory.SignInAsAdminAsync();
+        var name = ManageGamesFactory.Unique("eve") + (char)0x0D + "admin";
+        var configuredName = ManageGamesFactory.Unique("ro") + (char)0x0A + "ot";
+
+        var response = await admin.SubmitFormAsync("/Users/Create", "/Users/Create", new Dictionary<string, string>
+        {
+            ["Username"] = name,
+            ["Password"] = "Whatever-Password-1",
+        });
+        // The initial admin's name comes from the configuration and goes straight to the service.
+        var result = await factory.WithServiceAsync<UserService, IdentityResult>(users =>
+            users.CreateUserAsync(configuredName, "Whatever-Password-1", isAdmin: true, mustChangePassword: false));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Contains("contain tabs, line breaks or other control characters", await response.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+        Assert.Equal(nameof(IdentityErrorDescriber.InvalidUserName), Assert.Single(result.Errors).Code);
+        Assert.False(factory.Query(db => db.Users.Any(u => u.UserName == name || u.UserName == configuredName)));
+    }
+
     [Theory]
     [InlineData("Short-Pass-1")]            // shorter than 15 characters
     [InlineData("password1234567")]         // common word padded with digits

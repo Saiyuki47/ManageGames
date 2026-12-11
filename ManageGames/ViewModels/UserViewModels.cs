@@ -17,6 +17,7 @@ public sealed class CreateUserViewModel
 {
     [Required]
     [StringLength(FieldLimits.UsernameMaxLength)]
+    [NoControlCharacters]
     [Display(Name = "Username")]
     public string Username { get; set; } = string.Empty;
 

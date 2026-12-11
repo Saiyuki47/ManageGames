@@ -272,7 +272,10 @@ container platforms.
 - **Logging**: logins, lockouts, rate limit hits, password changes and resets and account changes are
   logged, never with a password: one-time passwords are printed to the console only, and a failed login
   for a username that doesn't exist doesn't repeat what was typed, which may be a password entered into
-  the wrong field.
+  the wrong field. Names of games, consoles, companies and users can't contain tabs, line breaks or other
+  control characters, and every text the app's own log messages take from outside (names, request paths,
+  the titles and addresses the cover sources send) is written with such characters escaped as `\uXXXX`, so
+  it can't fake log lines or send escape sequences to a terminal.
 
 ## How the data is stored
 
@@ -352,7 +355,7 @@ dotnet dotnet-ef migrations add <Name> --project ManageGames   # after changing 
 | `ManageGames/Services` | Games, covers, consoles and companies on EF Core; accounts, sessions and user administration on Identity |
 | `ManageGames/Services/Covers` | The cover search: the ScreenScraper, IGDB and SteamGridDB sources, title, console and region matching, image downloads, thumbnails |
 | `ManageGames/Auth` | Password rules, username comparison, session checks for the auth cookie, security headers, security logging |
-| `ManageGames/Helpers` | The search of the list pages and the compact form in which names are compared (ignoring case, spaces and invisible characters) |
+| `ManageGames/Helpers` | The search of the list pages, the compact form in which names are compared (ignoring case, spaces and invisible characters), and the control characters kept out of names and escaped in log messages |
 | `ManageGames/Data`, `ManageGames/Models` | The EF Core database context and the entities |
 | `ManageGames/Migrations` | The database schema and the console catalog |
 | `ManageGames/ViewModels`, `ManageGames/Views` | Forms with their validation rules, and the Razor pages |

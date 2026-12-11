@@ -1,6 +1,7 @@
 using System.Net;
 using ManageGames.Services.Covers;
 using ManageGames.Tests.Infrastructure;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace ManageGames.Tests;
@@ -11,6 +12,7 @@ public sealed class CoverScraperTests
     private readonly FakeCoverProvider _second = new("Second");
     private readonly CoverOptions _options = new();
     private readonly FakeWeb _web;
+    private ILogger<CoverScraper> _logger = NullLogger<CoverScraper>.Instance;
 
     public CoverScraperTests()
     {
@@ -202,6 +204,22 @@ public sealed class CoverScraperTests
     }
 
     [Fact]
+    public async Task DownloadAsync_LogsTheAddressWithItsControlCharactersEscaped()
+    {
+        var logs = new CapturingLoggerProvider();
+        using var loggers = LoggerFactory.Create(builder => builder.AddProvider(logs));
+        _logger = loggers.CreateLogger<CoverScraper>();
+        // An address as a source could send it: Uri keeps the raw characters, and its ToString() returns them.
+        var url = new Uri($"https://{_first.ImageHost}/missing.png?x=1{(char)0x0D}{(char)0x0A}warn: forged{(char)0x1B}[2J");
+
+        Assert.Null(await CreateScraper().DownloadAsync(url, TestContext.Current.CancellationToken));
+
+        var message = Assert.Single(logs.Messages);
+        Assert.DoesNotContain(message, c => char.IsControl(c));
+        Assert.Contains("x=1\\u000D\\u000Awarn: forged\\u001B[2J: HTTP 404", message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task DownloadAsync_GivesUp_WhenTheServerStopsSendingTheImage()
     {
         _options.DownloadTimeout = TimeSpan.FromMilliseconds(200);
@@ -347,7 +365,7 @@ public sealed class CoverScraperTests
     private CoverScraper CreateScraper(string order = "First,Second", params FakeCoverProvider[] more)
     {
         _options.Providers = order;
-        return new CoverScraper([_first, _second, .. more], _web.ClientFactory, new TestOptionsMonitor<CoverOptions>(_options), NullLogger<CoverScraper>.Instance);
+        return new CoverScraper([_first, _second, .. more], _web.ClientFactory, new TestOptionsMonitor<CoverOptions>(_options), _logger);
     }
 
     // MemoryStream's asynchronous reads go through Read(Span), so counting the synchronous ones is enough.

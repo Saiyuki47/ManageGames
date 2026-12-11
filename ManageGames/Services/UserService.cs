@@ -152,6 +152,15 @@ public sealed class UserService(
                 Description = "The username needs at least one visible character.",
             }));
         }
+        // The form checks this too; the initial admin's name comes from the configuration.
+        if (ControlCharacters.AnyIn(username))
+        {
+            return Task.FromResult(IdentityResult.Failed(new IdentityError
+            {
+                Code = nameof(IdentityErrorDescriber.InvalidUserName),
+                Description = "The username can't contain tabs, line breaks or other control characters.",
+            }));
+        }
 
         // Retries after transient connection failures must repeat the whole transaction.
         return db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
