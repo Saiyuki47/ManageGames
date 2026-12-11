@@ -372,3 +372,8 @@ dotnet dotnet-ef migrations add <Name> --project ManageGames   # after changing 
 - A searchable console dropdown
 - An admin view of all users' games
 - A settings page
+
+## License
+
+ManageGames is released under the [MIT License](LICENSE). The bundled Bootstrap files keep their own
+[MIT license](ManageGames/wwwroot/lib/bootstrap/LICENSE).
