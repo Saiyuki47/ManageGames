@@ -15,7 +15,9 @@ public static class CoverServiceCollectionExtensions
         });
         services.AddHttpClient(CoverHttpClients.Images, client =>
             {
-                client.Timeout = TimeSpan.FromSeconds(15);
+                // The images are read after the response headers, which is where HttpClient's own timeout ends.
+                // CoverScraper limits every whole download with CoverOptions.DownloadTimeout instead.
+                client.Timeout = Timeout.InfiniteTimeSpan;
                 client.DefaultRequestHeaders.UserAgent.ParseAdd(CoverHttpClients.UserAgent);
             })
             .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
@@ -26,6 +28,7 @@ public static class CoverServiceCollectionExtensions
         services.AddSingleton<ICoverProvider, ScreenScraperCoverProvider>();
         services.AddSingleton<ICoverProvider, SteamGridDbCoverProvider>();
         services.AddSingleton<CoverScraper>();
+        services.AddSingleton<CoverPreviewCache>();
         services.AddScoped<CoverService>();
         return services;
     }

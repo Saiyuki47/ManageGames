@@ -62,6 +62,62 @@ public sealed class AccountTests(ManageGamesFactory factory) : IClassFixture<Man
         Assert.Contains("This username is already taken.", await response.Content.ReadAsStringAsync(), StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task CreateUser_RejectsLookAlikesOfAnExistingUsername()
+    {
+        var existing = await factory.CreateUserAsync();
+        var admin = await factory.SignInAsAdminAsync();
+
+        foreach (var lookAlike in new[] { TestText.ToFullWidth(existing.Username), existing.Username.Insert(2, "\u200D"), existing.Username.Replace("-", "-\u00A0", StringComparison.Ordinal) })
+        {
+            var response = await admin.SubmitFormAsync("/Users/Create", "/Users/Create", new Dictionary<string, string>
+            {
+                ["Username"] = lookAlike,
+                ["Password"] = "Whatever-Password-1",
+            });
+
+            Assert.Contains("This username is already taken.", await response.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+        }
+        Assert.Equal(1, factory.Query(db => db.Users.Count(u => u.NormalizedUserName == existing.Username)));
+    }
+
+    [Fact]
+    public async Task CreateUser_RejectsANameWithoutVisibleCharacters()
+    {
+        var admin = await factory.SignInAsAdminAsync();
+
+        var response = await admin.SubmitFormAsync("/Users/Create", "/Users/Create", new Dictionary<string, string>
+        {
+            ["Username"] = "\u200B\u200B",
+            ["Password"] = "Whatever-Password-1",
+        });
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Contains("at least one visible character", await response.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task CreateUser_RejectsControlCharacters_InTheFormAndForTheInitialAdmin()
+    {
+        var admin = await factory.SignInAsAdminAsync();
+        var name = ManageGamesFactory.Unique("eve") + (char)0x0D + "admin";
+        var configuredName = ManageGamesFactory.Unique("ro") + (char)0x0A + "ot";
+
+        var response = await admin.SubmitFormAsync("/Users/Create", "/Users/Create", new Dictionary<string, string>
+        {
+            ["Username"] = name,
+            ["Password"] = "Whatever-Password-1",
+        });
+        // The initial admin's name comes from the configuration and goes straight to the service.
+        var result = await factory.WithServiceAsync<UserService, IdentityResult>(users =>
+            users.CreateUserAsync(configuredName, "Whatever-Password-1", isAdmin: true, mustChangePassword: false));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Contains("contain tabs, line breaks or other control characters", await response.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+        Assert.Equal(nameof(IdentityErrorDescriber.InvalidUserName), Assert.Single(result.Errors).Code);
+        Assert.False(factory.Query(db => db.Users.Any(u => u.UserName == name || u.UserName == configuredName)));
+    }
+
     [Theory]
     [InlineData("Short-Pass-1")]            // shorter than 15 characters
     [InlineData("password1234567")]         // common word padded with digits
@@ -158,6 +214,9 @@ public sealed class AccountTests(ManageGamesFactory factory) : IClassFixture<Man
         var oneTimePassword = await factory.WithServiceAsync<UserService, string?>(users => users.ResetToOneTimePasswordAsync(user.Username));
 
         Assert.NotNull(oneTimePassword);
+        // Printed for the operator, but never logged.
+        Assert.Contains(factory.ConsoleOutput.Lines, l => l.Contains($"'{oneTimePassword}'", StringComparison.Ordinal));
+        Assert.DoesNotContain(factory.Logs.Messages, m => m.Contains(oneTimePassword, StringComparison.Ordinal));
         Browser.AssertRedirect(await oldSession.GetAsync("/Games"), "/?ReturnUrl=%2FGames");
         var browser = await factory.SignInAsync(user.Username, oneTimePassword);
         Browser.AssertRedirect(await browser.GetAsync("/Games"), "/Account/ChangePassword");

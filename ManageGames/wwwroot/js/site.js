@@ -39,4 +39,19 @@
             event.preventDefault();
         }
     });
+
+    // File inputs with data-max-bytes refuse larger files as soon as they are picked, with the message in
+    // data-too-large, instead of uploading them for the server to refuse.
+    document.addEventListener('change', function (event) {
+        const input = event.target;
+        if (!(input instanceof HTMLInputElement) || input.type !== 'file' || !input.dataset.maxBytes) {
+            return;
+        }
+        const maxBytes = Number(input.dataset.maxBytes);
+        const tooLarge = Array.from(input.files || []).some(function (file) {
+            return file.size > maxBytes;
+        });
+        input.setCustomValidity(tooLarge ? input.dataset.tooLarge : '');
+        input.reportValidity();
+    });
 })();

@@ -1,6 +1,7 @@
 using System.Net;
 using ManageGames.Services.Covers;
 using ManageGames.Tests.Infrastructure;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace ManageGames.Tests;
@@ -9,7 +10,9 @@ public sealed class CoverScraperTests
 {
     private readonly FakeCoverProvider _first = new("First");
     private readonly FakeCoverProvider _second = new("Second");
+    private readonly CoverOptions _options = new();
     private readonly FakeWeb _web;
+    private ILogger<CoverScraper> _logger = NullLogger<CoverScraper>.Instance;
 
     public CoverScraperTests()
     {
@@ -193,6 +196,54 @@ public sealed class CoverScraperTests
     }
 
     [Fact]
+    public async Task DownloadAsync_ReturnsNull_WhenTheConnectionBreaksOffWhileReading()
+    {
+        _web.Respond = _ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new BrokenStream(TestImages.Png)) };
+
+        Assert.Null(await CreateScraper().DownloadAsync(new Uri($"https://{_first.ImageHost}/a.png"), TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task DownloadAsync_LogsTheAddressWithItsControlCharactersEscaped()
+    {
+        var logs = new CapturingLoggerProvider();
+        using var loggers = LoggerFactory.Create(builder => builder.AddProvider(logs));
+        _logger = loggers.CreateLogger<CoverScraper>();
+        // An address as a source could send it: Uri keeps the raw characters, and its ToString() returns them.
+        var url = new Uri($"https://{_first.ImageHost}/missing.png?x=1{(char)0x0D}{(char)0x0A}warn: forged{(char)0x1B}[2J");
+
+        Assert.Null(await CreateScraper().DownloadAsync(url, TestContext.Current.CancellationToken));
+
+        var message = Assert.Single(logs.Messages);
+        Assert.DoesNotContain(message, c => char.IsControl(c));
+        Assert.Contains("x=1\\u000D\\u000Awarn: forged\\u001B[2J: HTTP 404", message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task DownloadAsync_GivesUp_WhenTheServerStopsSendingTheImage()
+    {
+        _options.DownloadTimeout = TimeSpan.FromMilliseconds(200);
+        _web.Respond = _ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new StalledStream()) };
+        // Ends the test if the download waited for good.
+        using var guard = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        guard.CancelAfter(TimeSpan.FromSeconds(30));
+
+        Assert.Null(await CreateScraper().DownloadAsync(new Uri($"https://{_first.ImageHost}/a.png"), guard.Token));
+        Assert.False(guard.IsCancellationRequested);
+    }
+
+    [Fact]
+    public async Task DownloadAsync_StillStops_WhenTheCallerCancels()
+    {
+        _web.Respond = _ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new StalledStream()) };
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        cancellation.CancelAfter(TimeSpan.FromMilliseconds(200));
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            CreateScraper().DownloadAsync(new Uri($"https://{_first.ImageHost}/a.png"), cancellation.Token));
+    }
+
+    [Fact]
     public async Task DownloadAsync_DoesNotReadFilesAnnouncedAsTooLarge()
     {
         var file = new CountingStream([.. TestImages.Png, .. new byte[CoverImage.MaxBytes]], canSeek: true);
@@ -313,8 +364,8 @@ public sealed class CoverScraperTests
 
     private CoverScraper CreateScraper(string order = "First,Second", params FakeCoverProvider[] more)
     {
-        var options = new CoverOptions { Providers = order };
-        return new CoverScraper([_first, _second, .. more], _web.ClientFactory, new TestOptionsMonitor<CoverOptions>(options), NullLogger<CoverScraper>.Instance);
+        _options.Providers = order;
+        return new CoverScraper([_first, _second, .. more], _web.ClientFactory, new TestOptionsMonitor<CoverOptions>(_options), _logger);
     }
 
     // MemoryStream's asynchronous reads go through Read(Span), so counting the synchronous ones is enough.

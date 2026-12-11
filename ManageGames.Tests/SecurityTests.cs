@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Net;
+using System.Net.Http.Headers;
 using ManageGames.Auth;
 using ManageGames.Tests.Infrastructure;
 using Microsoft.AspNetCore.Hosting;
@@ -46,6 +47,20 @@ public sealed class SecurityTests(ManageGamesFactory factory) : IClassFixture<Ma
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
         Assert.Contains("Page not found", await response.Content.ReadAsStringAsync(), StringComparison.Ordinal);
         Assert.True(response.Headers.Contains("Content-Security-Policy"));
+    }
+
+    [Fact]
+    public async Task BrokenForm_ShowsTheBadRequestPage()
+    {
+        var browser = await factory.SignInAsync(await factory.CreateUserAsync());
+        // Announces a multipart form, but its body isn't one: reading the form fails.
+        using var content = new StringContent("not a multipart body");
+        content.Headers.ContentType = MediaTypeHeaderValue.Parse("multipart/form-data; boundary=missing");
+
+        var response = await browser.PostAsync("/Games/Create", content);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains("<h1>Bad request</h1>", await response.Content.ReadAsStringAsync(), StringComparison.Ordinal);
     }
 
     [Fact]

@@ -22,6 +22,7 @@ public sealed class GameFormViewModel
 
     [Required]
     [StringLength(FieldLimits.NameMaxLength)]
+    [NoControlCharacters]
     [Display(Name = "Title")]
     public string Name { get; set; } = string.Empty;
 

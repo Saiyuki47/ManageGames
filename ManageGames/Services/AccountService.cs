@@ -12,6 +12,9 @@ public enum LoginResult
     LockedOut,
 }
 
+/// <summary>How a login went, with the account's username as stored; null when no account has that name.</summary>
+public sealed record LoginAttempt(LoginResult Result, string? Username);
+
 /// <summary>The signed-in user's own account: logging in and out, changing the password.</summary>
 public sealed class AccountService(
     UserManager<AppUser> userManager,
@@ -23,30 +26,35 @@ public sealed class AccountService(
     // exist. Identity's own sign-in returns early in these cases.
     private static string? _timingDummyHash;
 
-    public async Task<LoginResult> PasswordSignInAsync(string? username, string? password)
+    public async Task<LoginAttempt> PasswordSignInAsync(string? username, string? password)
     {
         password ??= string.Empty;
         var user = string.IsNullOrWhiteSpace(username) ? null : await userManager.FindByNameAsync(username);
         if (user == null)
         {
             SpendHashingTime(password);
-            return LoginResult.Failed;
+            return new LoginAttempt(LoginResult.Failed, null);
         }
 
-        // Counts failures per account: after too many, the account is locked for a while.
+        // Counts failures per account: after too many, the account is locked for a while. Identity checks the
+        // password only if the account isn't locked yet; the attempt that locks it was checked already.
+        var wasLockedOut = await userManager.IsLockedOutAsync(user);
         var result = await signInManager.CheckPasswordSignInAsync(user, password, lockoutOnFailure: true);
         if (result.IsLockedOut)
         {
-            SpendHashingTime(password);
-            return LoginResult.LockedOut;
+            if (wasLockedOut)
+            {
+                SpendHashingTime(password);
+            }
+            return new LoginAttempt(LoginResult.LockedOut, user.UserName);
         }
         if (!result.Succeeded)
         {
-            return LoginResult.Failed;
+            return new LoginAttempt(LoginResult.Failed, user.UserName);
         }
 
         await signInManager.SignInAsync(user, isPersistent: false);
-        return LoginResult.Succeeded;
+        return new LoginAttempt(LoginResult.Succeeded, user.UserName);
     }
 
     /// <summary>Signs out this browser only; the user's other devices stay signed in.</summary>
@@ -67,14 +75,17 @@ public sealed class AccountService(
             return IdentityResult.Failed(userManager.ErrorDescriber.PasswordMismatch());
         }
 
+        // Saved together with the new password, in one update.
+        var mustChangePassword = user.MustChangePassword;
+        user.MustChangePassword = false;
         var result = await userManager.ChangePasswordAsync(user, currentPassword, newPassword);
         if (!result.Succeeded)
         {
+            // Nothing was saved, and nothing else saving the user later may store it.
+            user.MustChangePassword = mustChangePassword;
             return result;
         }
 
-        user.MustChangePassword = false;
-        await userManager.UpdateAsync(user).ThrowIfFailedAsync("Saving the user failed");
         await sessions.EndAllAsync(user.Id);
         await signInManager.SignInAsync(user, isPersistent: false);
         return result;

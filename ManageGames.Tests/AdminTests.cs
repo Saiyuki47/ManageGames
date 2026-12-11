@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Net;
 using ManageGames.Tests.Infrastructure;
 
 namespace ManageGames.Tests;
@@ -65,5 +66,26 @@ public sealed class AdminTests(ManageGamesFactory factory) : IClassFixture<Manag
 
         Browser.AssertRedirect(await admin.SubmitFormAsync("/Consoles", $"/Consoles/Delete/{consoleId}"), "/Consoles");
         Assert.Null(factory.Query(db => db.Games.Single(g => g.Name == gameName).ConsoleId));
+    }
+
+    [Fact]
+    public async Task Admin_CannotNameCompaniesOrConsolesWithControlCharacters()
+    {
+        var admin = await factory.SignInAsAdminAsync();
+        var companyName = ManageGamesFactory.Unique("Sega") + (char)0x0A + "forged";
+        var consoleName = ManageGamesFactory.Unique("Saturn") + (char)0x1B + "[2J";
+
+        var company = await admin.SubmitFormAsync("/Companies/Create", "/Companies/Create",
+            new Dictionary<string, string> { ["Name"] = companyName });
+        var console = await admin.SubmitFormAsync("/Consoles/Create", "/Consoles/Create",
+            new Dictionary<string, string> { ["Name"] = consoleName });
+
+        foreach (var response in new[] { company, console })
+        {
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            Assert.Contains("contain tabs, line breaks or other control characters", await response.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+        }
+        Assert.False(factory.Query(db => db.Companies.Any(c => c.Name == companyName)));
+        Assert.False(factory.Query(db => db.Consoles.Any(c => c.Name == consoleName)));
     }
 }

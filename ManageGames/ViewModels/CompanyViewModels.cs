@@ -16,6 +16,7 @@ public sealed class CompanyFormViewModel
 
     [Required]
     [StringLength(FieldLimits.NameMaxLength)]
+    [NoControlCharacters]
     [Display(Name = "Name")]
     public string Name { get; set; } = string.Empty;
 }

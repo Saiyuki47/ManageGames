@@ -6,6 +6,7 @@
         400 => ("Bad request", "The request couldn't be processed. Reload the page and try again."),
         403 => ("Access denied", "You aren't allowed to open this page."),
         405 => ("Not allowed", "This address can't be opened like that."),
+        413 => ("File too large", "The file is larger than allowed. Please choose a smaller one."),
         _ => ("Something went wrong", "The request couldn't be completed."),
     };
     ViewData["Title"] = title;

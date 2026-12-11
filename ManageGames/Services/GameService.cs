@@ -7,6 +7,10 @@ namespace ManageGames.Services;
 /// <summary>A row of the game list; <see cref="CoverVersion"/> is null while the game has no cover.</summary>
 public sealed record GameListItem(int Id, string Name, string? ConsoleName, int Copies, Guid? CoverVersion);
 
+/// <summary>A saved change of a game.</summary>
+/// <param name="TitleOrConsoleChanged">Whether its name or console changed, which may find a better cover.</param>
+public sealed record GameUpdate(bool TitleOrConsoleChanged);
+
 /// <summary>
 /// Games belong to exactly one user. Every read and write here is scoped by the owner's id,
 /// so a user can never see or change another user's collection, even with a crafted game id.
@@ -49,23 +53,26 @@ public sealed class GameService(AppDbContext db)
         return game.Id;
     }
 
-    /// <summary>Returns false when the game doesn't exist or belongs to someone else.</summary>
-    public async Task<bool> UpdateGameAsync(int id, Guid userId, string name, int copies, int? consoleId, bool isOnWishlist, CancellationToken cancellationToken = default)
+    /// <summary>Returns null when the game doesn't exist or belongs to someone else.</summary>
+    public async Task<GameUpdate?> UpdateGameAsync(int id, Guid userId, string name, int copies, int? consoleId, bool isOnWishlist, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
 
         var game = await db.Games.FirstOrDefaultAsync(g => g.Id == id && g.UserId == userId, cancellationToken);
         if (game == null)
         {
-            return false;
+            return null;
         }
 
-        game.Name = name.Trim();
+        var newName = name.Trim();
+        var newConsoleId = await ExistingConsoleIdAsync(consoleId, cancellationToken);
+        var update = new GameUpdate(!string.Equals(game.Name, newName, StringComparison.Ordinal) || game.ConsoleId != newConsoleId);
+        game.Name = newName;
         game.Copies = Math.Max(1, copies);
-        game.ConsoleId = await ExistingConsoleIdAsync(consoleId, cancellationToken);
+        game.ConsoleId = newConsoleId;
         game.IsOnWishlist = isOnWishlist;
         await db.SaveChangesAsync(cancellationToken);
-        return true;
+        return update;
     }
 
     /// <summary>Returns the deleted game, or null when it doesn't exist or belongs to someone else.</summary>

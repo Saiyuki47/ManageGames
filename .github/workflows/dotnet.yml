@@ -5,11 +5,20 @@ on:
     branches: [ master ]
   pull_request:
     branches: [ master ]
+  # Weekly, so newly published advisories for the packages (audit step) and a newer SDK show up even
+  # while nothing is pushed.
+  schedule:
+    - cron: '17 4 * * 1'
   workflow_dispatch:
 
 # Read-only token: the jobs only check out, build and test.
 permissions:
   contents: read
+
+# An explicit bash runs the scripts with pipefail: a failing command in a pipe fails the step.
+defaults:
+  run:
+    shell: bash
 
 # A newer push to the same branch or pull request makes a running check obsolete.
 concurrency:
@@ -40,9 +49,10 @@ jobs:
         with:
           dotnet-version: ${{ env.DOTNET_VERSION }}
 
+      # Locked mode: exactly the packages in packages.lock.json, or the restore fails.
       - name: Restore
         run: |
-          dotnet restore "$SOLUTION"
+          dotnet restore "$SOLUTION" --locked-mode
           dotnet tool restore
 
       # Warnings fail the build (TreatWarningsAsErrors in Directory.Build.props), including the findings
@@ -92,12 +102,24 @@ jobs:
           path: coverage-report
           retention-days: 14
 
-      # Fails the job if any direct or transitive NuGet package has a known advisory.
+      # Fails the job if any direct or transitive NuGet package has a known advisory, or if the check
+      # itself had problems (e.g. the advisories couldn't be loaded), instead of passing silently. Reads the
+      # JSON output, whose structure, unlike the text's wording, is meant for scripts.
       - name: Audit NuGet packages for vulnerabilities
         run: |
-          dotnet list "$SOLUTION" package --vulnerable --include-transitive 2>&1 | tee vulns.txt
-          if grep -q "has the following vulnerable packages" vulns.txt; then
-            echo "::error::Vulnerable NuGet packages detected (see the list above)."
+          dotnet list "$SOLUTION" package --vulnerable --include-transitive --format json > vulns.json
+          problems=$(jq -r '.problems[]? | "\(.project // "solution"): \(.text)"' vulns.json)
+          vulnerable=$(jq -r '.projects[] | (.path | split("/") | last) as $project | .frameworks[]?
+            | (.topLevelPackages[]?, .transitivePackages[]?) | select((.vulnerabilities // []) | length > 0)
+            | "\($project): \(.id) \(.resolvedVersion) (\([.vulnerabilities[] | "\(.severity): \(.advisoryurl)"] | join(", ")))"' vulns.json)
+          if [ -n "$problems" ]; then
+            echo "$problems"
+            echo "::error::The audit could not check every package (see above)."
+            exit 1
+          fi
+          if [ -n "$vulnerable" ]; then
+            echo "$vulnerable"
+            echo "::error::Vulnerable NuGet packages detected (see above)."
             exit 1
           fi
           echo "No vulnerable packages."
@@ -124,7 +146,7 @@ jobs:
           dotnet-version: ${{ env.DOTNET_VERSION }}
 
       - name: Restore
-        run: dotnet restore "$SOLUTION"
+        run: dotnet restore "$SOLUTION" --locked-mode
 
       # Enforces `dotnet format` style; run `dotnet format ManageGames.slnx` locally to fix.
       - name: Verify formatting

@@ -74,6 +74,37 @@ public sealed class AuthenticationTests(ManageGamesFactory factory) : IClassFixt
     }
 
     [Fact]
+    public async Task Login_IgnoresInvisibleCharacters_AndOtherFormsOfTheSameLetters()
+    {
+        var user = await factory.CreateUserAsync();
+
+        foreach (var variant in new[]
+        {
+            TestText.ToFullWidth(user.Username),
+            user.Username.Insert(3, "\u200B"),
+            "\u00A0" + user.Username + "\u2003",
+        })
+        {
+            Browser.AssertRedirect(await factory.CreateBrowser().LoginAsync(variant, user.Password), "/Games");
+        }
+    }
+
+    [Fact]
+    public async Task FailedLogins_LogTheAccountsName_ButNeverWhatWasTypedForAnUnknownOne()
+    {
+        var user = await factory.CreateUserAsync();
+        // A password typed into the username field by mistake.
+        var mistake = "Mistyped-Password-" + Guid.NewGuid().ToString("N");
+
+        await factory.CreateBrowser().LoginAsync(mistake, user.Password);
+        await factory.CreateBrowser().LoginAsync(" " + user.Username.ToUpperInvariant(), "wrong-password");
+
+        Assert.DoesNotContain(factory.Logs.Messages, m => m.Contains(mistake, StringComparison.Ordinal));
+        Assert.Contains(factory.Logs.Messages, m => m.StartsWith("Failed login for a username that doesn't exist", StringComparison.Ordinal));
+        Assert.Contains(factory.Logs.Messages, m => m.StartsWith($"Failed login for '{user.Username}'", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task Login_LocksTheAccount_AfterFiveWrongPasswords()
     {
         var user = await factory.CreateUserAsync();

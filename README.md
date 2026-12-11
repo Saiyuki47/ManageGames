@@ -16,8 +16,8 @@ SkiaSharp.
   European boxes, and shows it in the lists. If the automatic pick is wrong or missing, choose another
   one from all results of all sources, or upload your own picture.
 - **Wishlist**: the games you still want, kept apart from your collection.
-- **Search and sorting**: lists can be searched (ignoring case and spaces) and sort alphabetically,
-  with umlauts next to their base letter.
+- **Search and sorting**: lists can be searched (ignoring case, spaces and invisible characters) and
+  sort alphabetically, with umlauts next to their base letter.
 - **Consoles and companies**: a shared catalog for everybody, managed by admins. A new installation
   already contains 63 well-known consoles of 23 makers, from the Magnavox Odyssey to the Nintendo
   Switch 2, each linked to its maker.
@@ -58,7 +58,7 @@ of at least one cover source, see [Cover pictures](#cover-pictures).
    exist yet) and fills in the catalog of consoles and companies. This happens once per database;
    admins can change or delete the entries afterwards.
 3. **The app** creates the admin role and the account `admin` with a random one-time password, which it
-   prints to the console. Log in with it; you then have to choose your own password.
+   prints to the console (never to the log). Log in with it; you then have to choose your own password.
 
 ### Forgot your password?
 
@@ -70,7 +70,9 @@ own password at the next login. This also lifts a lockout and signs the account 
 dotnet run --project ManageGames -- reset-password <username>
 ```
 
-A published build runs the same command as `dotnet ManageGames.dll reset-password <username>`.
+A published build runs the same command as `dotnet ManageGames.dll reset-password <username>`. Settings
+can follow a command as `--Key=value`, e.g. `--ConnectionStrings:ManageGames=...`; a misspelled command
+prints the usage and exits with code 2 instead of starting the web server.
 
 ### Cover pictures
 
@@ -140,7 +142,8 @@ Restart the app afterwards; the sources with credentials are used from then on. 
 environment variables instead, e.g. `Covers__ScreenScraper__DevId` or `Covers__Igdb__ClientSecret`.
 
 - **Adding a game** waits up to 15 seconds for its cover. It only takes a cover whose title clearly
-  matches and that isn't for another console; a wrong cover is worse than none.
+  matches and that isn't for another console; a wrong cover is worse than none. The automatic search never
+  replaces a cover you chose or uploaded, not even one stored while it was still searching.
 - **Editing a game** shows its cover. *Find a cover* lists the results of all sources, the ones for
   the game's console and the preferred regions first, with the region of each box, and lets you change the
   search (e.g. to the English title); clicking one stores it. You can also upload a JPEG, PNG, WebP or GIF
@@ -177,6 +180,8 @@ variables (write `__` instead of `:`, e.g. `ConnectionStrings__ManageGames`).
 | `Seed:AdminPassword` | Password of the first admin instead of a generated one; it must meet the password rules and isn't printed or forced to change | a generated one-time password |
 | `RateLimiting:LoginPermitLimit` | Login attempts per minute and client IP | `10` |
 | `RateLimiting:PasswordChangePermitLimit` | Password change attempts per minute and user | `10` |
+| `RateLimiting:CoverPermitLimit` | Cover searches, choices and uploads per minute and user | `30` |
+| `RateLimiting:CoverPreviewPermitLimit` | Preview images of the cover search per minute and user | `600` |
 | `Authentication:AbsoluteSessionLifetime` | Maximum length of a session, however active | `12:00:00` |
 | `DataProtection:CertificatePath` | PFX certificate that encrypts the cookie keys stored in the database | not encrypted (the app logs a warning) |
 | `DataProtection:CertificatePassword` | Password of that PFX file | none |
@@ -187,6 +192,7 @@ variables (write `__` instead of `:`, e.g. `ConnectionStrings__ManageGames`).
 | `Covers:Providers` | The cover sources in the order the automatic search tries them | `ScreenScraper,IGDB,SteamGridDB` |
 | `Covers:Regions` | Preferred box art regions, best first (ScreenScraper's short names: `de`, `eu`, `fr`, `uk`, `us`, `jp`, `wor`, ...) | `de,eu` |
 | `Covers:AutoSearchTimeout` | How long adding a game waits for its cover | `00:00:15` |
+| `Covers:DownloadTimeout` | How long downloading one image may take, reading it included | `00:00:15` |
 | `AllowedHosts` | Host names the app answers to; set it to your domain when others can reach it | `*` |
 
 The development connection string, including the password of the local container, is in
@@ -215,17 +221,18 @@ Run `publish/ManageGames.dll` with `dotnet`, configured through environment vari
 - **Cookie keys**: set `DataProtection__CertificatePath` (and `__CertificatePassword`) so the keys
   that encrypt the cookies are stored encrypted in the database.
 - **Host name**: set `AllowedHosts` to your domain.
-- **First admin**: read the one-time password from the log of the first start, or set
-  `Seed__AdminPassword` beforehand.
+- **First admin**: read the one-time password from the console output of the first start (it is printed
+  there, not logged), or set `Seed__AdminPassword` beforehand.
 - **Cover sources** (optional): `Covers__ScreenScraper__DevId`, `Covers__ScreenScraper__DevPassword`,
   `Covers__Igdb__ClientId`, `Covers__Igdb__ClientSecret`, `Covers__SteamGridDb__ApiKey`, and so on (see
   [Configuration](#configuration)). The server needs outgoing HTTPS to the sources; the image library's
   native parts for Linux come with the app, nothing else has to be installed.
 
-Several instances behind a load balancer work: sessions and cookie keys live in the database, and EF
-Core locks the database while one instance applies migrations at startup. The login rate limits count
-per instance; put a global limit into the reverse proxy if you need one. `/healthz` answers `Healthy`
-while the database is reachable, for load balancers and container platforms.
+Several instances behind a load balancer work: sessions and cookie keys live in the database, EF Core
+locks the database while one instance applies migrations at startup, and the first admin is created
+under a database lock too. The rate limits count per instance; put a global limit into the reverse proxy
+if you need one. `/healthz` answers `Healthy` while the database is reachable, for load balancers and
+container platforms.
 
 ## Security
 
@@ -235,8 +242,11 @@ while the database is reachable, for load balancers and container platforms.
   words, the username). Generated, admin-assigned and reset passwords have to be replaced at the next
   login.
 - **Login**: rate-limited per client IP; five wrong passwords lock the account for five minutes.
-  Failures always show the same message and take the same time, so they don't reveal which accounts
-  exist. Password changes are rate-limited per user.
+  Failures always show the same message and take the same time (exactly one password hash check each),
+  so they don't reveal which accounts exist or are locked. Password changes are rate-limited per user.
+- **Usernames** are compared ignoring case, spaces, invisible characters (such as zero-width spaces) and
+  other ways of writing the same letters (Unicode NFKC, e.g. full-width ones), so nobody can create a
+  look-alike of an existing account. Names stored under older rules are brought up to date at startup.
 - **Sessions**: the auth cookie is a `__Host-` cookie (HttpOnly, Secure, `SameSite=Strict`, gone when
   the browser closes) that carries a server-side session id, checked on every request. Logging out
   ends this device's session and makes every copy of its cookie worthless; changing or resetting a
@@ -254,9 +264,18 @@ while the database is reachable, for load balancers and container platforms.
   loads every picture from the app itself, including the previews of search results, so the Content
   Security Policy stays strict and the sources never see who looks at them. Credentials that a source
   wants in its addresses (ScreenScraper) are added only to the app's own requests; they never appear in
-  pages or forms, and request logs leave out the query string.
+  pages or forms, and request logs leave out the query string. A download may take 15 seconds in total,
+  so a server that stops sending can't hold anything up. Cover searches, choices and uploads (30 per
+  minute) and preview images (600 per minute) are rate-limited per user, and previews are kept in memory
+  for an hour instead of being fetched again. Thumbnails are made of images up to 16 million pixels once
+  decoded, two at a time, so large uploads can't exhaust the memory.
 - **Logging**: logins, lockouts, rate limit hits, password changes and resets and account changes are
-  logged, never with a password (except the one-time passwords, which are only good for one login).
+  logged, never with a password: one-time passwords are printed to the console only, and a failed login
+  for a username that doesn't exist doesn't repeat what was typed, which may be a password entered into
+  the wrong field. Names of games, consoles, companies and users can't contain tabs, line breaks or other
+  control characters, and every text the app's own log messages take from outside (names, request paths,
+  the titles and addresses the cover sources send) is written with such characters escaped as `\uXXXX`, so
+  it can't fake log lines or send escape sequences to a terminal.
 
 ## How the data is stored
 
@@ -288,8 +307,8 @@ dotnet dotnet-ef migrations add <Name> --project ManageGames   # after changing 
   recorded answers of their APIs and a fake source, so the tests never reach the internet and need no
   credentials. They use xUnit v3 on Microsoft.Testing.Platform (enabled in [global.json](global.json)).
 - **Code quality**: the build treats warnings as errors and runs the .NET code analyzers
-  (`latest-recommended`), [Meziantou.Analyzer](https://github.com/meziantou/Meziantou.Analyzer)
-  (async code, string comparisons, collections), [SonarAnalyzer](https://rules.sonarsource.com/csharp/)
+  (`10.0-recommended`, pinned so a newer SDK doesn't add rules by itself),
+  [Meziantou.Analyzer](https://github.com/meziantou/Meziantou.Analyzer) (async code, string comparisons, collections), [SonarAnalyzer](https://rules.sonarsource.com/csharp/)
   (bugs, code smells, security hotspots) and the code style rules of [.editorconfig](.editorconfig)
   (file-scoped namespaces, primary constructors, naming). Rules that don't fit the project are switched
   off in `.editorconfig` with the reason; deliberate exceptions in the code carry a `[SuppressMessage]`
@@ -305,17 +324,21 @@ dotnet dotnet-ef migrations add <Name> --project ManageGames   # after changing 
 - **Bootstrap** is managed with LibMan ([ManageGames/libman.json](ManageGames/libman.json)). To update
   it, change the version there and run `dotnet libman restore` in `ManageGames`.
 - **Updates** are made by hand: `dotnet list ManageGames.slnx package --outdated` lists newer NuGet
-  packages. The .NET tools are pinned in `.config/dotnet-tools.json`, the PostgreSQL image in
-  `compose.yaml` and in `TestDatabase.Image` of the tests (keep both on the same major version), and the
-  actions by commit SHA in the workflows.
+  packages. After changing a package version, `dotnet restore` updates the `packages.lock.json` files,
+  which pin every package including the transitive ones; commit them too, as the CI restores in locked
+  mode and fails when they don't match. The .NET tools are pinned in `.config/dotnet-tools.json`, the
+  PostgreSQL image in `compose.yaml` and in `TestDatabase.Image` of the tests (keep both on the same major
+  version), and the actions by commit SHA in the workflows.
 
 ### Continuous integration
 
-- [.github/workflows/dotnet.yml](.github/workflows/dotnet.yml) builds in Release (warnings and analyzer
-  findings as errors), runs the tests with code coverage, fails on NuGet packages with known
-  vulnerabilities and on model changes without a migration, and verifies the formatting. The coverage
-  summary appears on the run's page, the HTML report is attached as the `coverage-report` artifact, and
-  the job fails if coverage (without migrations) drops below 85 % of the lines or 70 % of the branches.
+- [.github/workflows/dotnet.yml](.github/workflows/dotnet.yml) restores exactly the packages of the lock
+  files, builds in Release (warnings and analyzer findings as errors), runs the tests with code coverage,
+  fails on NuGet packages with known vulnerabilities (or an audit that couldn't check them) and on model
+  changes without a migration, and verifies the formatting. Besides pushes and pull requests it runs every
+  Monday, so new advisories show up even while nothing changes. The coverage summary appears on the run's
+  page, the HTML report is attached as the `coverage-report` artifact, and the job fails if coverage
+  (without migrations) drops below 85 % of the lines or 70 % of the branches.
 - The same workflow lints the workflows themselves with [actionlint](https://github.com/rhysd/actionlint)
   (syntax, expressions, shell scripts) and [zizmor](https://docs.zizmor.sh/) (security problems such as
   script injection or broad permissions). All actions are pinned to commit SHAs.
@@ -326,12 +349,13 @@ dotnet dotnet-ef migrations add <Name> --project ManageGames   # after changing 
 
 | Path | Contents |
 | --- | --- |
-| `ManageGames/Program.cs` | Startup: services, security settings, migrations, the request pipeline, the `reset-password` and `scrape-covers` commands |
-| `ManageGames/Controllers` | Home (public pages), Account, Games, Covers, Consoles, Companies, Users |
+| `ManageGames/Program.cs` | Startup: services, security settings, migrations, the request pipeline, running the commands |
+| `ManageGames/AdminCommand.cs` | The command line: `reset-password` and `scrape-covers` |
+| `ManageGames/Controllers` | Home (public pages), Account, Games, Covers, Consoles, Companies, Users; the filters for the forced password change and oversized uploads |
 | `ManageGames/Services` | Games, covers, consoles and companies on EF Core; accounts, sessions and user administration on Identity |
 | `ManageGames/Services/Covers` | The cover search: the ScreenScraper, IGDB and SteamGridDB sources, title, console and region matching, image downloads, thumbnails |
-| `ManageGames/Auth` | Password rules, session checks for the auth cookie, security headers, security logging, forced password change |
-| `ManageGames/Helpers` | The search of the list pages (ignoring case and spaces) |
+| `ManageGames/Auth` | Password rules, username comparison, session checks for the auth cookie, security headers, security logging |
+| `ManageGames/Helpers` | The search of the list pages, the compact form in which names are compared (ignoring case, spaces and invisible characters), and the control characters kept out of names and escaped in log messages |
 | `ManageGames/Data`, `ManageGames/Models` | The EF Core database context and the entities |
 | `ManageGames/Migrations` | The database schema and the console catalog |
 | `ManageGames/ViewModels`, `ManageGames/Views` | Forms with their validation rules, and the Razor pages |
@@ -351,3 +375,8 @@ dotnet dotnet-ef migrations add <Name> --project ManageGames   # after changing 
 - A searchable console dropdown
 - An admin view of all users' games
 - A settings page
+
+## License
+
+ManageGames is released under the [MIT License](LICENSE). The bundled Bootstrap files keep their own
+[MIT license](ManageGames/wwwroot/lib/bootstrap/LICENSE).

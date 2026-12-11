@@ -96,4 +96,35 @@ public sealed class GameTests(ManageGamesFactory factory) : IClassFixture<Manage
         Assert.Contains("must be between 1 and", await zeroCopies.Content.ReadAsStringAsync());
         Assert.False(factory.Query(db => db.Games.Any(g => g.Name == tooLong || g.Name == noCopies)));
     }
+
+    [Theory]
+    [InlineData(0x09)]   // tab
+    [InlineData(0x0A)]   // line feed
+    [InlineData(0x0D)]   // carriage return
+    [InlineData(0x1B)]   // escape, which starts terminal sequences
+    [InlineData(0x85)]   // next line
+    [InlineData(0x2028)] // line separator
+    public async Task AddGame_RejectsTitlesWithControlCharacters(int controlCharacter)
+    {
+        var browser = await factory.SignInAsync(await factory.CreateUserAsync());
+        var name = ManageGamesFactory.Unique("Zelda") + (char)controlCharacter + "forged";
+
+        var response = await browser.AddGameAsync(name);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Contains("contain tabs, line breaks or other control characters", await response.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+        Assert.False(factory.Query(db => db.Games.Any(g => g.Name == name)));
+    }
+
+    [Fact]
+    public async Task AddGame_AcceptsTitlesInAnyScript()
+    {
+        var browser = await factory.SignInAsync(await factory.CreateUserAsync());
+        // Accents, Japanese, a no-break space and an emoji family joined by a zero-width joiner are all fine.
+        var name = ManageGamesFactory.Unique("Pokémon Karmesin ポケモン") + (char)0x00A0 + "👨" + (char)0x200D + "👩";
+
+        Browser.AssertRedirect(await browser.AddGameAsync(name), "/Games");
+
+        Assert.True(factory.Query(db => db.Games.Any(g => g.Name == name)));
+    }
 }

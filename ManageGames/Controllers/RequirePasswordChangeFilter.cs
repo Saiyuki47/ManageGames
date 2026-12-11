@@ -1,8 +1,8 @@
-using ManageGames.Controllers;
+using ManageGames.Auth;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
 
-namespace ManageGames.Auth;
+namespace ManageGames.Controllers;
 
 /// <summary>
 /// Marks actions a user may still reach while a password change is pending
